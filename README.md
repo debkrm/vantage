@@ -7,10 +7,10 @@
   <br /><br />
 </p>
 <p align="center">
-<a href="https://github.com/debkarma/vantage/blob/main/LICENSE" alt="LICENSE">
-  <img src="https://img.shields.io/github/license/debkarma/vantage?color=brightgreen" /></a>
-<a href="https://github.com/debkarma/vantage/actions" alt="Build Status">
-  <img src="https://img.shields.io/github/actions/workflow/status/debkarma/vantage/release.yml" /></a>
+<a href="https://github.com/debkrm/vantage/blob/main/LICENSE" alt="LICENSE">
+  <img src="https://img.shields.io/github/license/debkrm/vantage?color=brightgreen" /></a>
+<a href="https://github.com/debkrm/vantage/stargazers" alt="GitHub Stars">
+  <img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" /></a>
 <br />
 </p>
 
