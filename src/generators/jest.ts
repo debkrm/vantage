@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { TestCase } from '../engine/storage.js';
+import { isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
 // Headers that are transport artifacts, not app behavior
@@ -8,45 +9,71 @@ const NOISE_HEADERS = new Set([
   'cache-control', 'postman-token', 'user-agent',
 ]);
 
-function filterHeaders(headers: Record<string, string>): Record<string, string> {
+function filterHeaders(headers: Record<string, string>, extraNoiseHeaders: Set<string>): Record<string, string> {
   const filtered: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
-    if (!NOISE_HEADERS.has(key.toLowerCase())) {
+    const lower = key.toLowerCase();
+    if (!NOISE_HEADERS.has(lower) && !extraNoiseHeaders.has(lower)) {
       filtered[key] = value;
     }
   }
   return filtered;
 }
 
-function stringifyWithNoise(obj: any, noiseFields: Set<string>): string {
+function jestMatcherFor(value: unknown): string {
+  if (typeof value === 'number') return 'expect.any(Number)';
+  if (typeof value === 'boolean') return 'expect.any(Boolean)';
+  if (Array.isArray(value)) return 'expect.any(Array)';
+  if (value && typeof value === 'object') return 'expect.any(Object)';
+  return 'expect.any(String)';
+}
+
+function stringifyWithNoise(obj: any, noiseFields: Set<string>, smartMasking: boolean): string {
   if (obj === null || obj === undefined) return 'null';
-  
+  if (typeof obj === 'string' && smartMasking && isAutoMaskedString(obj)) {
+    return 'expect.any(String)';
+  }
+
   const placeholderObj = JSON.parse(JSON.stringify(obj));
   const placeholders = new Map<string, string>();
   let pIndex = 0;
 
-  function walk(o: any) {
+  function addPlaceholder(matcher: string): string {
+    const pKey = `__VANTAGE_NOISE_${pIndex++}__`;
+    placeholders.set(pKey, matcher);
+    return pKey;
+  }
+
+  function walk(o: any, parentPath: string) {
     if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) {
+      for (let i = 0; i < o.length; i++) {
+        const item = o[i];
+        if (typeof item === 'string' && smartMasking && isAutoMaskedString(item)) {
+          o[i] = addPlaceholder('expect.any(String)');
+        } else if (item && typeof item === 'object') {
+          walk(item, parentPath);
+        }
+      }
+      return;
+    }
     for (const key of Object.keys(o)) {
-      if (noiseFields.has(key)) {
-        const pKey = `__VANTAGE_NOISE_${pIndex++}__`;
-        let expectedType = 'String';
-        if (typeof o[key] === 'number') expectedType = 'Number';
-        else if (typeof o[key] === 'boolean') expectedType = 'Boolean';
-        else if (Array.isArray(o[key])) expectedType = 'Array';
-        
-        placeholders.set(pKey, `expect.any(${expectedType})`);
-        o[key] = pKey;
-      } else if (typeof o[key] === 'object') {
-        walk(o[key]);
+      const val = o[key];
+      const fieldPath = parentPath ? `${parentPath}.${key}` : key;
+      if (matchesNoiseField(fieldPath, key, noiseFields) && val !== null) {
+        o[key] = addPlaceholder(jestMatcherFor(val));
+      } else if (typeof val === 'string' && smartMasking && isAutoMaskedString(val)) {
+        o[key] = addPlaceholder('expect.any(String)');
+      } else if (val && typeof val === 'object') {
+        walk(val, fieldPath);
       }
     }
   }
 
-  walk(placeholderObj);
+  walk(placeholderObj, '');
 
   let jsonStr = JSON.stringify(placeholderObj, null, 2);
-  
+
   for (const [pKey, code] of placeholders.entries()) {
     jsonStr = jsonStr.replace(`"${pKey}"`, code);
   }
@@ -54,10 +81,15 @@ function stringifyWithNoise(obj: any, noiseFields: Set<string>): string {
   return jsonStr;
 }
 
-function generateItBlock(tc: TestCase, noiseFields: Set<string>): string {
+function generateItBlock(
+  tc: TestCase,
+  noiseFields: Set<string>,
+  extraNoiseHeaders: Set<string>,
+  smartMasking: boolean
+): string {
   const method = tc.request.method.toLowerCase();
   const path = tc.request.path;
-  const headers = filterHeaders(tc.request.headers || {});
+  const headers = filterHeaders(tc.request.headers || {}, extraNoiseHeaders);
   const hasBody = tc.request.body && Object.keys(tc.request.body).length > 0;
 
   let code = `  it('${tc.id} — ${tc.request.method} ${path}', async () => {\n`;
@@ -76,7 +108,7 @@ function generateItBlock(tc: TestCase, noiseFields: Set<string>): string {
   code += `    expect(res.status).toBe(${tc.response.status});\n`;
 
   if (tc.response.body !== null && tc.response.body !== undefined && tc.response.status !== 204) {
-    const expectedStr = stringifyWithNoise(tc.response.body, noiseFields).split('\n').join('\n    ');
+    const expectedStr = stringifyWithNoise(tc.response.body, noiseFields, smartMasking).split('\n').join('\n    ');
     code += `    expect(res.body).toEqual(${expectedStr});\n`;
   }
 
@@ -97,6 +129,8 @@ export const jestGenerator: TestGenerator = {
       ? appSpecifier(options.appEntry, options.outputDir ?? '.')
       : '../../src/app');
     const noiseFields = new Set(options.noiseConfig?.body_fields || []);
+    const extraNoiseHeaders = new Set((options.noiseConfig?.headers || []).map(h => h.toLowerCase()));
+    const smartMasking = options.noiseConfig?.smart_masking !== false;
 
     let code = `const request = require('supertest');\n`;
 
@@ -134,7 +168,7 @@ export const jestGenerator: TestGenerator = {
     }
 
     for (const tc of testCases) {
-      code += generateItBlock(tc, noiseFields);
+      code += generateItBlock(tc, noiseFields, extraNoiseHeaders, smartMasking);
       code += `\n`;
     }
 
