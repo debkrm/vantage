@@ -33,7 +33,7 @@ function printUsage() {
     --ci          Run tests in CI mode (plain text output, JUnit XML, exits 1 on failure)
     --watch       Run tests in watch mode (auto-re-run on file changes)
     --format      Export format: jest or pytest
-    --app-entry   App module path for Supertest (Jest only)
+    --app-entry   App module path from the current directory (Jest only)
     --test-set    Which test set to replay/export (default: latest)
     --out         Output directory for generated tests
     --command, -c Command to start target app automatically (e.g. "npm start")
@@ -43,7 +43,7 @@ function printUsage() {
     vantage record -c "python main.py" --proxy 5000
     vantage test -c "npm run dev:sample" --delay 3
     vantage list
-    vantage export --format jest --app-entry ../../src/app
+    vantage export --format jest --app-entry ./src/app
 `);
 }
 

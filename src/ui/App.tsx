@@ -451,7 +451,8 @@ export const App = ({
       const noiseConfig: NoiseConfig = config.noise || { headers: [], body_fields: [] };
       const generator = exportFormat === 'jest' ? jestGenerator : pytestGenerator;
       const files = generator.generate(cases, { 
-        appEntry, 
+        appEntry,
+        outputDir,
         targetUrl, 
         testSetName: `test-set-${targetSetExport.index}`,
         noiseConfig,
