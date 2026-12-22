@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { TestCase } from '../engine/storage.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
@@ -83,9 +84,18 @@ function generateItBlock(tc: TestCase, noiseFields: Set<string>): string {
   return code;
 }
 
+function appSpecifier(entry: string, outputDir: string): string {
+  const relative = path.relative(outputDir, entry).split(path.sep).join('/');
+  // Different Windows drives have no relative path. A local filename needs "./".
+  if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('../')) return relative;
+  return `./${relative}`;
+}
+
 export const jestGenerator: TestGenerator = {
   generate(testCases: TestCase[], options: GeneratorOptions): GeneratedFile[] {
-    const appEntry = options.appEntry || '../../src/app';
+    const appEntry = JSON.stringify(options.appEntry
+      ? appSpecifier(options.appEntry, options.outputDir ?? '.')
+      : '../../src/app');
     const noiseFields = new Set(options.noiseConfig?.body_fields || []);
 
     let code = `const request = require('supertest');\n`;
@@ -108,7 +118,7 @@ export const jestGenerator: TestGenerator = {
       code += `    mongoContainer = await new MongoDBContainer("mongo:6.0").start();\n`;
       const mongoConfig = containers.find(c => c.type === 'mongodb')!;
       code += `    process.env.${mongoConfig.env_var} = mongoContainer.getConnectionString() + "/?directConnection=true";\n`;
-      code += `    app = require('${appEntry}');\n`;
+      code += `    app = require(${appEntry});\n`;
       code += `    server = app.default || app;\n`;
       code += `  }, 60000);\n\n`;
 
@@ -118,7 +128,7 @@ export const jestGenerator: TestGenerator = {
       code += `  });\n\n`;
     } else {
       code += `  beforeAll(() => {\n`;
-      code += `    app = require('${appEntry}');\n`;
+      code += `    app = require(${appEntry});\n`;
       code += `    server = app.default || app;\n`;
       code += `  });\n\n`;
     }

@@ -5,7 +5,8 @@ import { NoiseConfig } from '../engine/noiseFilter.js';
 import { ContainerConfig } from '../engine/config.js';
 
 export interface GeneratorOptions {
-  appEntry?: string;   // Jest only: relative path to app module
+  appEntry?: string;   // Jest only: app path from the working directory
+  outputDir?: string;  // Directory containing the generated file
   targetUrl?: string;  // Pytest: base URL (default http://localhost:3000)
   testSetName?: string; // e.g. "test-set-3"
   noiseConfig?: NoiseConfig; // Config to filter dynamic fields in generated code
