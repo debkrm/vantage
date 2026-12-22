@@ -1,86 +1,119 @@
-<p style="text-align:center;" align="center">
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/assets/logo-white.png">
     <source media="(prefers-color-scheme: light)" srcset="./.github/assets/logo.png">
-    <img src="./.github/assets/logo.png" alt="Vantage Logo" width="30%" />
+    <img src="./.github/assets/logo.png" alt="Vantage Logo" width="220" />
   </picture>
-  <br /><br />
-</p>
-<p align="center">
-<a href="https://github.com/debkrm/vantage/blob/main/LICENSE" alt="LICENSE">
-  <img src="https://img.shields.io/github/license/debkrm/vantage?color=brightgreen" /></a>
-<a href="https://github.com/debkrm/vantage/stargazers" alt="GitHub Stars">
-  <img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" /></a>
-<br />
 </p>
 
+<h3 align="center">⚡️ API tests from real traffic, with zero code changes ⚡️</h3>
+
 <p align="center">
-Vantage is a zero-code API testing tool that automatically generates and replays end-to-end tests by intercepting your HTTP traffic. 
+  Record real HTTP traffic through a transparent proxy, replay it as deterministic
+  regression tests against a fresh ephemeral database, and eject to native
+  <code>jest</code> / <code>pytest</code> whenever you want.
 </p>
 
 <p align="center">
-By operating as a transparent reverse proxy, Vantage frees you from writing tedious boilerplate tests while ensuring deterministic test execution through ephemeral database provisioning.
+  <a href="https://www.npmjs.com/package/vantage-cli"><img src="https://img.shields.io/npm/v/vantage-cli?color=brightgreen&label=npm" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/vantage-cli"><img src="https://img.shields.io/npm/dm/vantage-cli?color=blue" alt="npm downloads" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/debkrm/vantage?color=brightgreen" alt="License: MIT" /></a>
+  <a href="https://github.com/debkrm/vantage/stargazers"><img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" alt="GitHub stars" /></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen" alt="Node >= 18" />
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
 </p>
-<br />
 
-# Functionality
+---
 
-## Automated Traffic Recording
+**Vantage** is a zero-code API testing tool that auto-generates end-to-end tests by intercepting your HTTP traffic. It runs as a transparent reverse proxy in front of your app, so it is **completely language-agnostic** — Node.js, Python, Go, Java, Ruby, anything that speaks HTTP. No SDK, no boilerplate, no hand-written assertions.
 
-Vantage intercepts and records HTTP traffic using a lightweight reverse proxy. This architecture is entirely language-agnostic and requires **zero code changes**—whether your backend is built with Node.js, Python, Go, Java, or Ruby.
+<p align="center">
+  <img src=".github/assets/demo.gif" alt="Vantage record and replay demo" width="820" />
+</p>
 
-<details><summary><h4>Smart Response Masking</h4></summary>
-Vantage intelligently handles dynamic response data. It automatically ignores volatile JSON fields such as timestamps, JWTs, and UUIDs when diffing responses, preventing flaky tests without requiring manual configuration.
-</details>
+## Key Highlights
 
-## Ephemeral Infrastructure
+### 🎯 Zero code changes
 
-Testing stateful APIs is traditionally difficult because tests mutate database records. Vantage integrates deeply with **Testcontainers** to auto-provision isolated, ephemeral databases before running your tests.
-
-<details><summary><h4>Deterministic Test Execution</h4></summary>
-Vantage spins up fresh databases, injects the dynamic connection strings into your application, and tears them down immediately upon completion. This guarantees an isolated, repeatable slate for every test run without requiring manual database resets or cleanup scripts.
-</details>
-
-## Continuous Integration & Portability
-
-Vantage is built for automated deployment pipelines. By invoking the CLI with the `--ci` flag, Vantage executes your test suite in headless mode, enforcing strict exit codes and natively outputting standard **JUnit XML** reports for seamless integration with GitHub Actions, GitLab CI, Jenkins, and CircleCI.
-
-<details><summary><h4>Eject to Native Code</h4></summary>
-Vantage prevents vendor lock-in by providing a built-in export mechanism. At any time, you can export your entire recorded test suite to native <code>pytest</code> or <code>jest</code> test files.
-</details>
-
-<p style="clear:both;">&nbsp;</p>
-<div>&nbsp;</div>
-
-## Get Started with Vantage
-
-### Using `vantage-cli`
-
-Vantage is distributed via the npm registry. Install it globally or as a development dependency:
-
-```bash
-npm install -g vantage-cli
-```
-
-### 1. Record Traffic
-Start your application behind the Vantage proxy. Vantage will automatically launch your server and intercept traffic before forwarding it.
+Point your traffic at the Vantage proxy and your real API flows are captured as tests. Your application code stays untouched.
 
 ```bash
 vantage record -c "npm run dev" --proxy 3000
 ```
 
-Send your requests (via Postman, curl, or your frontend) to the proxy at `http://localhost:6789`. Vantage will record every request and response pair as deterministic YAML files inside the `.vantage/` directory.
+### 📹 Record & replay real flows
 
-### 2. Replay Tests
-Replay your recorded tests directly against your application. Vantage will diff the HTTP status codes and JSON response bodies to ensure there are no regressions.
+Every request/response pair is saved as a deterministic YAML test set in `.vantage/`. Replay diffs HTTP status codes and JSON bodies to catch regressions before your users do.
+
+### 🗄️ Ephemeral database provisioning
+
+Stateful APIs mutate data, which makes tests flaky. Vantage integrates with **Testcontainers** to spin up isolated PostgreSQL/MongoDB instances before each run, inject the connection strings into your app, and tear everything down afterwards. Same slate, every run, no manual resets.
+
+### 🎭 Smart response masking
+
+Timestamps, JWTs, UUIDs and other volatile fields are automatically ignored when diffing, so dynamic data does not produce false failures. Add your own rules in config when you need to.
+
+### 🚀 CI-native
+
+`vantage test --ci` runs headless, enforces strict exit codes, and writes standard **JUnit XML** reports for GitHub Actions, GitLab CI, Jenkins, or CircleCI. `--watch` re-runs the suite on every file save during development.
+
+### 📤 Eject to native code, no lock-in
+
+Export any recorded suite to native `pytest` or `jest` files and own your tests outright.
+
+```bash
+vantage export --format pytest
+vantage export --format jest --app-entry ./src/app.ts
+```
+
+<p align="center">
+  <img src=".github/assets/architecture.svg" alt="How Vantage works: record and replay" width="900" />
+</p>
+
+## Quick Start
+
+### 1. Install
+
+```bash
+npm install -g vantage-cli
+```
+
+### 2. Record traffic
+
+Start your app behind the Vantage proxy. Vantage launches your server and intercepts traffic before forwarding it:
+
+```bash
+vantage record -c "npm run dev" --proxy 3000
+```
+
+Send requests (Postman, curl, your frontend) to **`http://localhost:6789`**. Every request/response pair is recorded as YAML inside `.vantage/`.
+
+> Python, Go, or another stack? Same command, just swap the start command:
+> `vantage record -c "python main.py" --proxy 5000`
+
+### 3. Replay tests
 
 ```bash
 vantage test -c "npm run dev"
 ```
 
+Vantage provisions a fresh database, replays the recorded suite, and diffs status codes and JSON bodies. In CI:
+
+```bash
+vantage test --ci -c "node server.js"
+```
+
+### 4. Inspect and export
+
+```bash
+vantage list                                   # recorded test sets
+vantage export --format pytest                 # eject to pytest
+vantage export --format jest --out ./tests     # eject to jest
+```
+
 ## Configuration
 
-Control exactly how Vantage handles noise and external databases by modifying `.vantage/vantage.config.yaml`:
+Control noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
 
 ```yaml
 noise:
@@ -100,8 +133,38 @@ scripts:
   pre_test: "npx prisma db push"
 ```
 
+## CLI Reference
 
+| Command | What it does |
+| --- | --- |
+| `vantage record` | Start the recording proxy (`--port`, `--proxy`, `-c/--command`) |
+| `vantage test` | Replay a test set (`--target`, `--test-set`, `--delay`, `--ci`, `--watch`) |
+| `vantage list` | List recorded test sets |
+| `vantage export` | Eject to native tests (`--format jest\|pytest`, `--out`, `--app-entry`) |
+
+Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)**
+
+## Why Vantage?
+
+|  | Hand-written tests | Vantage |
+| --- | --- | --- |
+| Setup | SDKs, fixtures, boilerplate | One CLI command |
+| Coverage | What you remembered to write | What your traffic actually does |
+| Database state | Manual resets, shared dev DB | Fresh ephemeral DB per run |
+| Dynamic fields | Flaky diffs, manual ignores | Smart masking built in |
+| Lock-in | Framework-specific | Eject to jest/pytest anytime |
+
+## Roadmap
+
+- [ ] gRPC and WebSocket recording
+- [ ] Coverage reporting from recorded flows
+- [ ] Mock generation for downstream services
+- [ ] Hosted test-set registry
+
+## Contributing
+
+Issues and pull requests are welcome. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
 
 ## License
 
-This repository and site are available as open-source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+Open-source under the terms of the [MIT License](LICENSE).
