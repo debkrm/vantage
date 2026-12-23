@@ -21,6 +21,7 @@
   <a href="https://github.com/debkrm/vantage/stargazers"><img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" alt="GitHub stars" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen" alt="Node >= 18" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <a href="https://vantage-ochre-three.vercel.app/docs"><img src="https://img.shields.io/badge/docs-vantage-blue" alt="Documentation" /></a>
 </p>
 
 ---
@@ -111,6 +112,10 @@ vantage export --format pytest                 # eject to pytest
 vantage export --format jest --out ./tests     # eject to jest
 ```
 
+## Documentation
+
+Full guides, CLI reference and examples: **https://vantage-ochre-three.vercel.app/docs**
+
 ## Configuration
 
 Control noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
@@ -142,7 +147,7 @@ scripts:
 | `vantage list` | List recorded test sets |
 | `vantage export` | Eject to native tests (`--format jest\|pytest`, `--out`, `--app-entry`) |
 
-Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)**
+Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)** · **[Docs site](https://vantage-ochre-three.vercel.app/docs)**
 
 ## Why Vantage?
 
