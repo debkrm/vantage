@@ -29,3 +29,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx jest --ci
+      - name: Sample app end-to-end (record + replay)
+        run: bash scripts/e2e-sample.sh
