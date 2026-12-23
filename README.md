@@ -148,7 +148,7 @@ scripts:
 | `vantage list` | List recorded test sets |
 | `vantage export` | Eject to native tests (`--format jest\|pytest`, `--out`, `--app-entry`) |
 
-Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)** · **[Docs site](https://vantagecli.vercel.app/docs)**
+Full flags and examples: **[docs/cli-reference.md](docs/cli-reference.md)** · **[Docs site](https://vantagecli.vercel.app/docs)**
 
 ## Why Vantage?
 

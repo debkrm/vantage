@@ -1,7 +1,7 @@
 {
   "name": "vantage-cli",
   "version": "1.0.2",
-  "description": "HTTP-level API testing tool — record, replay, generate test code",
+  "description": "HTTP-level API testing tool \u2014 record, replay, generate test code",
   "type": "module",
   "main": "./dist/cli.js",
   "bin": {
@@ -25,7 +25,7 @@
     "testcontainers",
     "mocking"
   ],
-  "author": "debkarma",
+  "author": "Debajyoti Karmakar",
   "license": "MIT",
   "files": [
     "dist"
@@ -58,5 +58,12 @@
     "supertest": "^7.2.2",
     "tsx": "^4.23.1",
     "typescript": "^7.0.2"
+  },
+  "homepage": "https://vantagecli.vercel.app",
+  "bugs": {
+    "url": "https://github.com/debkrm/vantage/issues"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
