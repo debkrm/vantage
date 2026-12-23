@@ -32,10 +32,6 @@
   <img src=".github/assets/demo.gif" alt="Vantage record and replay demo" width="820" />
 </p>
 
-<p align="center">
-  <a href="https://vantage-ochre-three.vercel.app/docs"><img src=".github/assets/docs-banner.png" alt="Vantage documentation" width="900" /></a>
-</p>
-
 ## Key Highlights
 
 ### 🎯 Zero code changes
@@ -73,10 +69,6 @@ vantage export --format jest --app-entry ./src/app.ts
 
 <p align="center">
   <img src=".github/assets/architecture.svg" alt="How Vantage works: record and replay" width="900" />
-</p>
-
-<p align="center">
-  <img src=".github/assets/features.png" alt="Why Vantage" width="900" />
 </p>
 
 ## Quick Start
@@ -119,10 +111,6 @@ vantage list                                   # recorded test sets
 vantage export --format pytest                 # eject to pytest
 vantage export --format jest --out ./tests     # eject to jest
 ```
-
-<p align="center">
-  <img src=".github/assets/quickstart.png" alt="Vantage quick start" width="900" />
-</p>
 
 ## Documentation
 
@@ -179,10 +167,6 @@ Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md
 - [ ] Hosted test-set registry
 
 ## Contributing
-
-<p align="center">
-  <img src=".github/assets/community.png" alt="Contributors welcome" width="900" />
-</p>
 
 Issues and pull requests are welcome. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
 
