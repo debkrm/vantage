@@ -32,4 +32,16 @@
   <line x1="242" y1="298" x2="310" y2="298" stroke="#58a6ff" stroke-width="2" marker-end="url(#a)"/>
   <line x1="537" y1="298" x2="605" y2="298" stroke="#58a6ff" stroke-width="2" marker-end="url(#a)"/>
   <line x1="762" y1="298" x2="805" y2="298" stroke="#58a6ff" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- animated flow dots -->
+  <circle r="6" fill="#3fb950"><animateMotion dur="3s" repeatCount="indefinite" path="M212 138 L555 138"/></circle>
+  <circle r="6" fill="#d29922"><animateMotion dur="3s" begin="1.5s" repeatCount="indefinite" path="M385 172 L385 205 L855 205 L855 175"/></circle>
+  <circle r="6" fill="#58a6ff"><animateMotion dur="3s" repeatCount="indefinite" path="M242 298 L805 298"/></circle>
+  <circle r="5" fill="#58a6ff" opacity="0.6"><animateMotion dur="3s" begin="1s" repeatCount="indefinite" path="M242 298 L805 298"/></circle>
+  <rect x="283" y="104" width="204" height="68" rx="11" fill="none" stroke="#3fb950" stroke-width="2" opacity="0.5">
+    <animate attributeName="opacity" values="0.15;0.8;0.15" dur="2s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="38" y="264" width="204" height="68" rx="11" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.5">
+    <animate attributeName="opacity" values="0.8;0.15;0.8" dur="2s" repeatCount="indefinite"/>
+  </rect>
 </svg>
