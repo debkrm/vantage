@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "jest",
     "start": "tsx src/cli.tsx",
     "dev:sample": "cross-env VANTAGE_MODE=record nodemon --exec npx tsx sample-app/server.ts",
     "test:sample": "node dist/cli.js test -c \"npx tsx sample-app/server.ts\" --delay 5 --target http://127.0.0.1:3001"
