@@ -168,7 +168,7 @@ Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md
 
 ## Contributing
 
-Issues and pull requests are welcome. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
+Issues and pull requests are welcome. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
 
 ## License
 
