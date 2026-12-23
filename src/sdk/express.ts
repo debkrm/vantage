@@ -4,6 +4,11 @@ import { loadConfig } from '../engine/config.js';
 
 const VANTAGE_SERVER = 'http://127.0.0.1:6789';
 
+// Serialize record sends so cases reach the CLI in the order responses
+// finished. Fire-and-forget posts can overtake each other, which breaks
+// chronological replay for stateful flows (e.g. GET before POST).
+let recordQueue: Promise<unknown> = Promise.resolve();
+
 export const vantageMiddleware = (req: Request, res: Response, next: NextFunction) => {
   if (process.env.VANTAGE_MODE !== 'record') {
     return next(); // If not in record mode, just pass through
@@ -65,10 +70,12 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
       }
     };
 
-    // Asynchronously send to Vantage CLI Server
-    axios.post(`${VANTAGE_SERVER}/record`, testCase).catch(() => {
-      // Ignore errors if Vantage isn't running
-    });
+    // Send to the Vantage CLI server, queued behind earlier recordings
+    recordQueue = recordQueue
+      .then(() => axios.post(`${VANTAGE_SERVER}/record`, testCase))
+      .catch(() => {
+        // Ignore errors if Vantage isn't running
+      });
   });
 
   next();
