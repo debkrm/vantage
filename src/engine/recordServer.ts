@@ -26,7 +26,8 @@ export function startRecordServer(
   }
 
   if (proxyPort) {
-    // Reverse Proxy Mode: Intercept, forward, and record all traffic
+    // Reverse Proxy Mode: Intercept, forward, and record all traffic.
+    // The app runs on the proxied port, so that is the port the recorded metadata and curl use.
     app.use(async (req, res) => {
       try {
         const targetUrl = `http://localhost:${proxyPort}${req.originalUrl}`;
@@ -66,7 +67,7 @@ export function startRecordServer(
         };
 
         if (!shouldIgnore(req.originalUrl)) {
-          const id = saveTestCase(testSetDir, { request: requestData, response: responseData }, appPort);
+          const id = saveTestCase(testSetDir, { request: requestData, response: responseData }, proxyPort);
           onRecord(id, req.originalUrl);
         }
 
