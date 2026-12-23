@@ -60,4 +60,10 @@ pkill -f "sample-app/db-server.ts" 2>/dev/null || true
 sleep 1
 
 echo "== Replaying against a fresh Postgres container =="
-node dist/cli.js test --ci -c "npx tsx sample-app/db-server.ts" --delay 5 --target http://127.0.0.1:3002
+if ! node dist/cli.js test --ci -c "npx tsx sample-app/db-server.ts" --delay 5 --target http://127.0.0.1:3002; then
+  echo "== Record log =="
+  cat /tmp/vantage-record-db.log || true
+  echo "== Latest test report =="
+  ls -t .vantage/reports/*/report.json 2>/dev/null | head -1 | xargs cat || true
+  exit 1
+fi
