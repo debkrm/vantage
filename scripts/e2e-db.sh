@@ -64,6 +64,6 @@ if ! node dist/cli.js test --ci -c "npx tsx sample-app/db-server.ts" --delay 5 -
   echo "== Record log =="
   cat /tmp/vantage-record-db.log || true
   echo "== Latest test report =="
-  ls -t .vantage/reports/*/report.json 2>/dev/null | head -1 | xargs cat || true
+  ls -t .vantage/reports/*/*.yaml 2>/dev/null | head -1 | xargs cat || true
   exit 1
 fi
