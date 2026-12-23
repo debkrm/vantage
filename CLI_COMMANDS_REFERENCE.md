@@ -150,3 +150,6 @@ vantage export --format jest --app-entry ./src/app.ts
 
 - `-h, --help`
   Displays the built-in help menu and usage instructions in the terminal.
+
+- `-v, --version`
+  Prints the installed CLI version (for example, `vantage-cli 1.0.2`) and exits.
