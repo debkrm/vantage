@@ -2,6 +2,15 @@ import { TestResult } from './replayEngine.js';
 import path from 'path';
 import fs from 'fs';
 
+export function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 export function saveJUnitReport(testSetIndex: number, results: TestResult[], reportsDir: string): string {
   const passedCount = results.filter(r => r.passed).length;
   const failedCount = results.filter(r => !r.passed).length;
@@ -9,11 +18,11 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
   const totalTimeSec = (totalTimeMs / 1000).toFixed(3);
 
   let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-  xml += `<testsuite name="Vantage Test Set ${testSetIndex}" tests="${results.length}" failures="${failedCount}" errors="0" time="${totalTimeSec}">\n`;
+  xml += `<testsuite name="${escapeXml(`Vantage Test Set ${testSetIndex}`)}" tests="${results.length}" failures="${failedCount}" errors="0" time="${totalTimeSec}">\n`;
 
   for (const r of results) {
     const timeSec = (r.timeTakenMs / 1000).toFixed(3);
-    xml += `  <testcase name="${r.testId}" classname="VantageReplay" time="${timeSec}">\n`;
+    xml += `  <testcase name="${escapeXml(r.testId)}" classname="VantageReplay" time="${timeSec}">\n`;
 
     if (!r.passed) {
       let failureMessage = `Failure: ${r.failureCategory}`;
@@ -38,11 +47,7 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
         }
       }
 
-      // Escape XML characters
-      const escapedMessage = failureMessage.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const escapedDiff = diffDetails.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-      xml += `    <failure message="${escapedMessage}">${escapedDiff}</failure>\n`;
+      xml += `    <failure message="${escapeXml(failureMessage)}">${escapeXml(diffDetails)}</failure>\n`;
     }
 
     xml += `  </testcase>\n`;
