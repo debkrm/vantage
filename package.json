@@ -1,7 +1,7 @@
 {
   "name": "vantage-cli",
   "version": "1.0.2",
-  "description": "HTTP-level API testing tool \u2014 record, replay, generate test code",
+  "description": "HTTP-level API testing tool — record, replay, generate test code",
   "type": "module",
   "main": "./dist/cli.js",
   "bin": {
@@ -49,12 +49,14 @@
     "@types/diff": "^7.0.2",
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.1",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.2.17",
     "cross-env": "^10.1.0",
     "esbuild": "^0.28.1",
     "esbuild-jest": "^0.5.0",
     "jest": "^30.4.2",
     "nodemon": "^3.1.14",
+    "pg": "^8.23.1",
     "supertest": "^7.2.2",
     "tsx": "^4.23.1",
     "typescript": "^7.0.2"
