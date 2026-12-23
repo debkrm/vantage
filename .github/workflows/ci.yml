@@ -44,3 +44,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node scripts/e2e-testcontainers.mjs
+      - name: DB record + replay end-to-end
+        run: bash scripts/e2e-db.sh
