@@ -21,6 +21,7 @@
   <a href="https://github.com/debkrm/vantage/stargazers"><img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" alt="GitHub stars" /></a>
   <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen" alt="Node >= 18" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <a href="https://vantage-ochre-three.vercel.app/docs"><img src="https://img.shields.io/badge/docs-vantage-blue" alt="Documentation" /></a>
 </p>
 
 ---
@@ -29,6 +30,10 @@
 
 <p align="center">
   <img src=".github/assets/demo.gif" alt="Vantage record and replay demo" width="820" />
+</p>
+
+<p align="center">
+  <a href="https://vantage-ochre-three.vercel.app/docs"><img src=".github/assets/docs-banner.png" alt="Vantage documentation" width="900" /></a>
 </p>
 
 ## Key Highlights
@@ -68,6 +73,10 @@ vantage export --format jest --app-entry ./src/app.ts
 
 <p align="center">
   <img src=".github/assets/architecture.svg" alt="How Vantage works: record and replay" width="900" />
+</p>
+
+<p align="center">
+  <img src=".github/assets/features.png" alt="Why Vantage" width="900" />
 </p>
 
 ## Quick Start
@@ -111,6 +120,14 @@ vantage export --format pytest                 # eject to pytest
 vantage export --format jest --out ./tests     # eject to jest
 ```
 
+<p align="center">
+  <img src=".github/assets/quickstart.png" alt="Vantage quick start" width="900" />
+</p>
+
+## Documentation
+
+Full guides, CLI reference and examples: **https://vantage-ochre-three.vercel.app/docs**
+
 ## Configuration
 
 Control noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
@@ -142,7 +159,7 @@ scripts:
 | `vantage list` | List recorded test sets |
 | `vantage export` | Eject to native tests (`--format jest\|pytest`, `--out`, `--app-entry`) |
 
-Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)**
+Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md)** · **[Docs site](https://vantage-ochre-three.vercel.app/docs)**
 
 ## Why Vantage?
 
@@ -162,6 +179,10 @@ Full flags and examples: **[CLI_COMMANDS_REFERENCE.md](CLI_COMMANDS_REFERENCE.md
 - [ ] Hosted test-set registry
 
 ## Contributing
+
+<p align="center">
+  <img src=".github/assets/community.png" alt="Contributors welcome" width="900" />
+</p>
 
 Issues and pull requests are welcome. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
 
