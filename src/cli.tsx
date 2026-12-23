@@ -2,6 +2,7 @@
 import React from 'react';
 import { render } from 'ink';
 import { PassThrough } from 'stream';
+import { createRequire } from 'node:module';
 import { App } from './ui/App.js';
 
 const args = process.argv.slice(2);
@@ -27,6 +28,7 @@ function printUsage() {
                                                                   Generate test code
 
   Options:
+    --version, -v Print the installed Vantage CLI version
     --port        Record server port (default: from config or 6789)
     --target      Target app URL for replay (default: http://localhost:3000)
     --delay       Seconds to wait before replaying (default: 0)
@@ -49,6 +51,12 @@ function printUsage() {
 
 if (!command || command === '--help' || command === '-h') {
   printUsage();
+  process.exit(0);
+}
+
+if (command === '--version' || command === '-v') {
+  const { name, version } = createRequire(import.meta.url)('../package.json');
+  console.log(`${name} ${version}`);
   process.exit(0);
 }
 
