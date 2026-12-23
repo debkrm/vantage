@@ -1,7 +1,7 @@
 /** @type {import('jest').Config} */
 module.exports = {
   transform: {
-    '\\.ts$': 'esbuild-jest',
+    '\\.tsx?$': '<rootDir>/jest.transform.cjs',
   },
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
