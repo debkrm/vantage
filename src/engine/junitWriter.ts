@@ -51,6 +51,7 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
   xml += `</testsuite>\n`;
 
   const runDir = path.join(reportsDir, `test-run-${getLatestRunIndex(reportsDir)}`);
+  fs.mkdirSync(runDir, { recursive: true });
   const filePath = path.join(runDir, `test-set-${testSetIndex}-junit.xml`);
   fs.writeFileSync(filePath, xml, 'utf8');
   return filePath;
