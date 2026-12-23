@@ -65,9 +65,10 @@ export function loadConfig(): VantageConfig {
     ...DEFAULT_CONFIG,
     ...parsed,
     noise: {
-      headers: parsed.noise?.headers || DEFAULT_CONFIG.noise!.headers,
-      body_fields: parsed.noise?.body_fields || DEFAULT_CONFIG.noise!.body_fields,
-      smart_masking: parsed.noise?.smart_masking !== undefined ? parsed.noise.smart_masking : true,
+      headers: parsed.noise?.headers ?? DEFAULT_CONFIG.noise!.headers,
+      body_fields: parsed.noise?.body_fields ?? DEFAULT_CONFIG.noise!.body_fields,
+      smart_masking: parsed.noise?.smart_masking ?? DEFAULT_CONFIG.noise!.smart_masking,
+      ignore_paths: parsed.noise?.ignore_paths ?? DEFAULT_CONFIG.noise!.ignore_paths,
     },
   };
 }
