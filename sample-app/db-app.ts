@@ -11,6 +11,8 @@ if (!process.env.DATABASE_URL) {
 }
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+// The ephemeral container may stop before the app does; don't crash on it.
+pool.on('error', () => {});
 
 async function initDb() {
   await pool.query(
