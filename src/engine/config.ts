@@ -43,6 +43,19 @@ const DEFAULT_CONFIG: VantageConfig = {
   },
 };
 
+export function mergeConfig(parsed: Partial<VantageConfig>): VantageConfig {
+  return {
+    ...DEFAULT_CONFIG,
+    ...parsed,
+    noise: {
+      headers: parsed.noise?.headers ?? DEFAULT_CONFIG.noise!.headers,
+      body_fields: parsed.noise?.body_fields ?? DEFAULT_CONFIG.noise!.body_fields,
+      smart_masking: parsed.noise?.smart_masking ?? DEFAULT_CONFIG.noise!.smart_masking,
+      ignore_paths: parsed.noise?.ignore_paths ?? DEFAULT_CONFIG.noise!.ignore_paths,
+    },
+  };
+}
+
 /**
  * Load the config file. Creates it with defaults if it doesn't exist.
  */
@@ -59,16 +72,5 @@ export function loadConfig(): VantageConfig {
 
   const content = fs.readFileSync(CONFIG_PATH, 'utf8');
   const parsed = yaml.parse(content) as Partial<VantageConfig>;
-
-  // Merge with defaults so missing fields don't break anything
-  return {
-    ...DEFAULT_CONFIG,
-    ...parsed,
-    noise: {
-      headers: parsed.noise?.headers ?? DEFAULT_CONFIG.noise!.headers,
-      body_fields: parsed.noise?.body_fields ?? DEFAULT_CONFIG.noise!.body_fields,
-      smart_masking: parsed.noise?.smart_masking ?? DEFAULT_CONFIG.noise!.smart_masking,
-      ignore_paths: parsed.noise?.ignore_paths ?? DEFAULT_CONFIG.noise!.ignore_paths,
-    },
-  };
+  return mergeConfig(parsed);
 }
