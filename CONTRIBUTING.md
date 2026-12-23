@@ -29,7 +29,7 @@ npm run dev:sample
 
 1. Fork the repo and create a branch from `main`, for example `fix/reports-dir-enoent`.
 2. Keep the change small and focused on one issue.
-3. Run `npm run build` and make sure it passes before opening a pull request.
+3. Run `npm test` and `npm run build` and make sure both pass before opening a pull request. A passing `npm test` run exits `0` with all Jest suites under `__tests__/` marked `PASS`.
 4. If your change touches generated tests, check the output against the sample app as well.
 
 ## Opening a pull request
