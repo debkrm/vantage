@@ -19,7 +19,7 @@
   <a href="https://www.npmjs.com/package/vantage-cli"><img src="https://img.shields.io/npm/dm/vantage-cli?color=blue" alt="npm downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/debkrm/vantage?color=brightgreen" alt="License: MIT" /></a>
   <a href="https://github.com/debkrm/vantage/stargazers"><img src="https://img.shields.io/github/stars/debkrm/vantage?style=flat&color=yellow" alt="GitHub stars" /></a>
-  <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen" alt="Node >= 18" />
+  <img src="https://img.shields.io/badge/node-%3E%3D22-brightgreen" alt="Node >= 22" />
   <img src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
   <a href="https://github.com/debkrm/vantage/actions/workflows/ci.yml"><img src="https://github.com/debkrm/vantage/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://vantagecli.vercel.app/docs"><img src="https://img.shields.io/badge/docs-vantage-blue" alt="Documentation" /></a>
