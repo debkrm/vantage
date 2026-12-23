@@ -17,6 +17,7 @@ git clone https://github.com/debkrm/vantage.git
 cd vantage
 npm install
 npm run build
+npm test
 ```
 
 To try it against the bundled sample app:
@@ -29,7 +30,7 @@ npm run dev:sample
 
 1. Fork the repo and create a branch from `main`, for example `fix/reports-dir-enoent`.
 2. Keep the change small and focused on one issue.
-3. Run `npm run build` and make sure it passes before opening a pull request.
+3. Run `npm test` and `npm run build` before opening a pull request. Both commands should exit successfully; Jest should report all tests passing.
 4. If your change touches generated tests, check the output against the sample app as well.
 
 ## Opening a pull request
