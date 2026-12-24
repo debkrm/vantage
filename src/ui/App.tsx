@@ -12,6 +12,7 @@ import {
 } from '../engine/storage.js';
 import { loadConfig } from '../engine/config.js';
 import { runTest, TestResult } from '../engine/replayEngine.js';
+import { validateReplaySecrets } from '../engine/replaySecrets.js';
 import { NoiseConfig } from '../engine/noiseFilter.js';
 import { jestGenerator } from '../generators/jest.js';
 import { pytestGenerator } from '../generators/pytest.js';
@@ -310,6 +311,16 @@ export const App = ({
       let child: ChildProcess | undefined;
       const noiseConfig: NoiseConfig = config.noise || { headers: [], body_fields: [] };
 
+      // Fail before spawning anything or sending any request if a mapped
+      // replay secret env var is missing.
+      try {
+        validateReplaySecrets(cases, config.replay);
+      } catch (e: any) {
+        setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
+        if (ciMode) process.exit(1);
+        return;
+      }
+
       const runAll = async () => {
         let activeContainers: ContainerState[] = [];
         let results: TestResult[] = [];
@@ -342,7 +353,7 @@ export const App = ({
 
           for (const tc of cases) {
             setLogs(prev => [...prev, `  Running: ${tc.id}`]);
-            const res = await runTest(tc, finalTargetUrl, noiseConfig, config.redaction);
+            const res = await runTest(tc, finalTargetUrl, noiseConfig, config.redaction, config.replay);
             results.push(res);
           }
           setTestResults(results);

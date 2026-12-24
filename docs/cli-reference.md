@@ -153,3 +153,30 @@ vantage export --format jest --app-entry ./src/app.ts
 
 - `-v, --version`
   Prints the installed CLI version (for example, `vantage-cli 1.0.2`) and exits.
+
+
+## `vantage doctor --check-recordings [--fix]`
+
+Scans `.vantage/test-set-*/tests/*.yaml` fixtures for likely raw secrets left by recordings made before redaction existed (or with it disabled): sensitive headers, cookie values, secret body fields, and sensitive query parameters, including inside the embedded curl. Reports file and field only — secret values are never printed. Exits `1` when findings remain, so it can gate CI.
+
+With `--fix`, flagged fixtures are rewritten through the same sanitizer used at recording time (placeholders in place of secrets, curl rebuilt). Sanitizing does not un-leak a secret: if a real credential was ever committed or shared, rotate it.
+
+```bash
+vantage doctor --check-recordings
+vantage doctor --check-recordings --fix
+```
+
+## Replay secret injection
+
+Redacted placeholders are restored at replay from environment variables named in `.vantage/vantage.config.yaml`:
+
+```yaml
+replay:
+  secrets:
+    headers.authorization: VANTAGE_AUTH_TOKEN  # full header value, e.g. "Bearer ..."
+    headers.cookie.session: VANTAGE_SESSION
+    body.password: VANTAGE_PASSWORD
+    query.api_key: VANTAGE_API_KEY
+```
+
+A missing mapped env var fails replay with `MISSING_REPLAY_SECRET` before any request is sent. Unmapped placeholders are stripped, never sent literally. One env value per path; dynamic login flows are not supported.

@@ -1,6 +1,7 @@
 import type { RedactionConfig } from './redaction.js';
+import type { ReplayConfig } from './replaySecrets.js';
 
-export type { RedactionConfig };
+export type { RedactionConfig, ReplayConfig };
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
@@ -28,6 +29,7 @@ export interface VantageConfig {
   record_port?: number;
   noise?: NoiseConfig;
   redaction?: RedactionConfig;
+  replay?: ReplayConfig;
   scripts?: {
     pre_test?: string;
     post_test?: string;
@@ -59,6 +61,9 @@ export function mergeConfig(parsed: Partial<VantageConfig>): VantageConfig {
       headers: parsed.redaction?.headers,
       body_fields: parsed.redaction?.body_fields,
       query_params: parsed.redaction?.query_params,
+    },
+    replay: {
+      secrets: parsed.replay?.secrets,
     },
     noise: {
       headers: parsed.noise?.headers ?? DEFAULT_CONFIG.noise!.headers,

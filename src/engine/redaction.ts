@@ -109,6 +109,25 @@ export function isRedactionEnabled(config?: RedactionConfig): boolean {
   return config?.enabled !== false;
 }
 
+export function isSensitiveHeaderName(name: string, config?: RedactionConfig): boolean {
+  const extra = new Set((config?.headers || []).map((h) => h.toLowerCase()));
+  return isSensitiveHeader(name, extra);
+}
+
+export function isSensitiveBodyField(name: string, config?: RedactionConfig): boolean {
+  return (
+    BODY_FIELDS_NORMALIZED.has(normalizeField(name)) ||
+    normalizedSet(config?.body_fields || []).has(normalizeField(name))
+  );
+}
+
+export function isSensitiveQueryParam(name: string, config?: RedactionConfig): boolean {
+  return (
+    QUERY_PARAMS_NORMALIZED.has(normalizeField(name)) ||
+    normalizedSet(config?.query_params || []).has(normalizeField(name))
+  );
+}
+
 function isSensitiveHeader(name: string, extra: Set<string>): boolean {
   const lower = name.toLowerCase();
   return (
@@ -424,3 +443,8 @@ export function sanitizeResponseForComparison(
     body: sanitizeBody(body, config),
   };
 }
+
+/** Contract alias: raw recording -> sanitized fixture. See replaySecrets.ts. */
+export const sanitizeForPersistence = sanitizeTestCase;
+/** Contract alias: live response -> sanitized for comparison. */
+export const sanitizeForComparison = sanitizeResponseForComparison;

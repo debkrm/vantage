@@ -84,7 +84,7 @@ function slugifyPath(reqPath: string): string {
 /**
  * Generate a curl command string from a test case's request data.
  */
-function buildCurl(req: TestCase['request'], port: number | null): string {
+export function buildCurl(req: TestCase['request'], port: number | null): string {
   const baseUrl = `http://localhost:${port || 3000}`;
   const url = `${baseUrl}${req.path}`;
   const parts: string[] = [`curl --request ${req.method}`, `  --url ${url}`];
