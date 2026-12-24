@@ -1,5 +1,5 @@
 import { TestCase } from '../engine/storage.js';
-import { sanitizeTestCase } from '../engine/redaction.js';
+import { REDACTED, hasRedactedValue, redactedFieldNames, sanitizeTestCase } from '../engine/redaction.js';
 import { isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
@@ -72,6 +72,8 @@ function toPythonDictWithNoise(
     for (const key of Object.keys(o)) {
       const val = o[key];
       const fieldPath = parentPath ? `${parentPath}.${key}` : key;
+      // The generated masking helper needs to see the placeholder, even on a noise field.
+      if (val === REDACTED) continue;
       if (matchesNoiseField(fieldPath, key, noiseFields) && val !== null) {
         o[key] = addPlaceholder(pythonMatcherFor(val));
       } else if (typeof val === 'string' && smartMasking && isAutoMaskedString(val)) {
@@ -92,6 +94,37 @@ function toPythonDictWithNoise(
 
   return { code: jsonStr, usedMatcher: placeholders.size > 0 };
 }
+
+// Emitted into the generated file when a recorded response has redacted values.
+// Same rules as the helper in the Jest generator.
+const MASK_HELPER = `REDACTED = ${JSON.stringify(REDACTED)}
+
+
+def _mask_redacted(actual, expected, fields):
+    """Hide live values that Vantage redacted when it recorded the response.
+
+    Such a field must still be present, but its value is not checked.
+    """
+    if isinstance(expected, str) and expected == REDACTED:
+        return REDACTED
+    if isinstance(actual, list):
+        known = expected if isinstance(expected, list) else []
+        return [
+            _mask_redacted(item, known[i] if i < len(known) else None, fields)
+            for i, item in enumerate(actual)
+        ]
+    if isinstance(actual, dict):
+        known = expected if isinstance(expected, dict) else {}
+        return {
+            key: _mask_redacted(value, known[key], fields) if key in known
+            else REDACTED if key in fields
+            else _mask_redacted(value, None, fields)
+            for key, value in actual.items()
+        }
+    return actual
+
+
+`;
 
 function generateTestFunc(
   tc: TestCase,
@@ -136,7 +169,15 @@ function generateTestFunc(
   if (tc.response.body !== null && tc.response.body !== undefined && tc.response.status !== 204) {
     const rendered = toPythonDictWithNoise(tc.response.body, noiseFields, smartMasking);
     usedMatcher = rendered.usedMatcher;
-    code += `    assert response.json() == ${rendered.code}\n`;
+    if (hasRedactedValue(tc.response.body)) {
+      const fields = JSON.stringify(redactedFieldNames(tc.response.body));
+      code += `    expected = ${rendered.code}\n`;
+      // Masked before the assert: pytest prints the arguments of calls inside it.
+      code += `    body = _mask_redacted(response.json(), expected, ${fields})\n`;
+      code += `    assert body == expected\n`;
+    } else {
+      code += `    assert response.json() == ${rendered.code}\n`;
+    }
   }
 
   return { code, usedMatcher };
@@ -175,6 +216,8 @@ export const pytestGenerator: TestGenerator = {
       code += `ANY_LIST = _AnyType(list)\n`;
       code += `ANY_DICT = _AnyType(dict)\n\n`;
     }
+
+    if (testCases.some(tc => hasRedactedValue(tc.response.body))) code += MASK_HELPER;
 
     code += `BASE_URL = "${baseUrl}"\n`;
     code += bodyCode;

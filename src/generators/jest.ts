@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { TestCase } from '../engine/storage.js';
-import { sanitizeTestCase } from '../engine/redaction.js';
+import { REDACTED, hasRedactedValue, redactedFieldNames, sanitizeTestCase } from '../engine/redaction.js';
 import { isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
@@ -61,6 +61,8 @@ function stringifyWithNoise(obj: any, noiseFields: Set<string>, smartMasking: bo
     for (const key of Object.keys(o)) {
       const val = o[key];
       const fieldPath = parentPath ? `${parentPath}.${key}` : key;
+      // The generated masking helper needs to see the placeholder, even on a noise field.
+      if (val === REDACTED) continue;
       if (matchesNoiseField(fieldPath, key, noiseFields) && val !== null) {
         o[key] = addPlaceholder(jestMatcherFor(val));
       } else if (typeof val === 'string' && smartMasking && isAutoMaskedString(val)) {
@@ -81,6 +83,31 @@ function stringifyWithNoise(obj: any, noiseFields: Set<string>, smartMasking: bo
 
   return jsonStr;
 }
+
+// Emitted into the generated file when a recorded response has redacted values.
+// A live value is replaced only where the recording holds the placeholder, or
+// where the recording has no such field and the name is one it redacted, so
+// recorded values stay asserted and live secrets stay out of failure messages.
+const MASK_HELPER = `const REDACTED = ${JSON.stringify(REDACTED)};
+
+// Hides live values that Vantage redacted when it recorded the response.
+// Such a field must still be present, but its value is not checked.
+function maskRedacted(actual, expected, fields) {
+  if (expected === REDACTED) return actual === undefined ? actual : REDACTED;
+  if (Array.isArray(actual)) {
+    return actual.map((item, i) => maskRedacted(item, Array.isArray(expected) ? expected[i] : undefined, fields));
+  }
+  if (actual && typeof actual === 'object') {
+    const known = expected && typeof expected === 'object' ? expected : {};
+    return Object.fromEntries(Object.entries(actual).map(([key, value]) => {
+      if (Object.hasOwn(known, key)) return [key, maskRedacted(value, known[key], fields)];
+      return [key, fields.includes(key) ? REDACTED : maskRedacted(value, undefined, fields)];
+    }));
+  }
+  return actual;
+}
+
+`;
 
 function generateItBlock(
   tc: TestCase,
@@ -110,7 +137,13 @@ function generateItBlock(
 
   if (tc.response.body !== null && tc.response.body !== undefined && tc.response.status !== 204) {
     const expectedStr = stringifyWithNoise(tc.response.body, noiseFields, smartMasking).split('\n').join('\n    ');
-    code += `    expect(res.body).toEqual(${expectedStr});\n`;
+    if (hasRedactedValue(tc.response.body)) {
+      const fields = JSON.stringify(redactedFieldNames(tc.response.body));
+      code += `    const expected = ${expectedStr};\n`;
+      code += `    expect(maskRedacted(res.body, expected, ${fields})).toEqual(expected);\n`;
+    } else {
+      code += `    expect(res.body).toEqual(${expectedStr});\n`;
+    }
   }
 
   code += `  });\n`;
@@ -145,6 +178,8 @@ export const jestGenerator: TestGenerator = {
       code += `const mongoose = require('mongoose');\n`;
       code += `let mongoContainer;\n`;
     }
+
+    if (testCases.some(tc => hasRedactedValue(tc.response.body))) code += MASK_HELPER;
 
     code += `let app;\n`;
     code += `let server;\n\n`;
