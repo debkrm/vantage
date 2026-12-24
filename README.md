@@ -141,7 +141,7 @@ scripts:
 
 ## Recording safety
 
-Recordings are redacted **by default before anything is saved**: authorization/cookie/API-key headers, `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
+Recordings are redacted **by default before anything is saved**: authorization/API-key headers, credential cookie values (`session`, `sid`, `auth`, `token`, ...; ordinary cookies like `theme`/`locale` are preserved so replay state does not change), sensitive `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
 
 ```yaml
 redaction:
@@ -149,6 +149,7 @@ redaction:
   headers: [x-custom-auth]
   body_fields: [otp]
   query_params: [session_ref]
+  cookies: [myapp_login]   # custom session-cookie names to redact
 ```
 
 Sanitized fixtures are meant to be committed so CI and teammates can replay them. Ignore only generated output:
@@ -158,7 +159,7 @@ Sanitized fixtures are meant to be committed so CI and teammates can replay them
 .vantage/tmp/
 ```
 
-Limits: redaction is heuristic. It covers known credential locations in structured JSON/form bodies, headers, cookies, and query strings; it cannot reliably find secrets inside opaque free-text, XML, or binary payloads, so review recordings before committing.
+Limits: redaction is heuristic. Cookie-name matching is name-based, so add custom session-cookie names via `redaction.cookies`. It covers known credential locations in structured JSON/form bodies, headers, cookies, query strings, and credential-like path segments (`/token/<value>`); it cannot reliably find secrets inside opaque free-text, XML, or binary payloads, so review recordings before committing.
 
 ### Replaying authenticated recordings in CI
 
@@ -184,11 +185,11 @@ If a mapped env var is missing, replay fails with `MISSING_REPLAY_SECRET` **befo
 Recordings made before redaction existed may already contain raw secrets. Scan and migrate them:
 
 ```bash
-vantage doctor --check-recordings          # reports file + field, never values; exits 1 if found
+vantage doctor --check-recordings          # reports file + field, never values; exits 1 if found or a fixture is malformed/unscanned
 vantage doctor --check-recordings --fix    # rewrites fixtures with placeholders
 ```
 
-Sanitizing does not un-leak a secret: **if a real credential was ever committed or shared, rotate it.**
+A clean doctor scan is not proof a fixture contains no credentials — it checks known credential locations heuristically. Sanitizing does not un-leak a secret: **if a real credential was ever committed or shared, rotate it.**
 
 ## CLI Reference
 

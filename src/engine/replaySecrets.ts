@@ -48,6 +48,34 @@ export class MissingReplaySecretError extends Error {
 
 type Request = RecordedPair['request'];
 
+/** Empty and whitespace-only env values count as missing; real values keep
+ * any meaningful leading/trailing spaces. */
+function envSecret(env: Record<string, string | undefined>, envVar: string): string | undefined {
+  const value = env[envVar];
+  return value !== undefined && value.trim().length > 0 ? value : undefined;
+}
+
+/** Split a recorded path into pathname, query params and fragment. The
+ * path's query string is the source of truth for query secrets at replay:
+ * it is what actually goes on the wire, and fixtures may have a query map
+ * that disagrees with it. */
+function splitPath(path: string): { base: string; params: URLSearchParams; fragment: string } {
+  const hashIdx = path.indexOf('#');
+  const fragment = hashIdx === -1 ? '' : path.slice(hashIdx);
+  const noFrag = hashIdx === -1 ? path : path.slice(0, hashIdx);
+  const qIdx = noFrag.indexOf('?');
+  return {
+    base: qIdx === -1 ? noFrag : noFrag.slice(0, qIdx),
+    params: new URLSearchParams(qIdx === -1 ? '' : noFrag.slice(qIdx + 1)),
+    fragment,
+  };
+}
+
+function joinPath(base: string, params: URLSearchParams, fragment: string): string {
+  const qs = params.toString();
+  return (qs ? `${base}?${qs}` : base) + fragment;
+}
+
 function clone<T>(value: T): T {
   return value === undefined ? value : JSON.parse(JSON.stringify(value));
 }
@@ -78,6 +106,15 @@ function placeholderAt(request: Request, segments: string[]): boolean {
     }
     const key = headerKey(request.headers || {}, rest.join('.'));
     return !!key && String(request.headers[key]).includes(REDACTED);
+  }
+  if (root === 'query' && rest.length === 1) {
+    // Path query string first (source of truth), query map as fallback for
+    // fixtures whose path carries no query string.
+    const { params } = splitPath(request.path || '');
+    if (params.getAll(rest[0]).some((v) => v === REDACTED || v.includes(REDACTED))) return true;
+    const mapped = request.query?.[rest[0]];
+    return mapped === REDACTED || (typeof mapped === 'string' && mapped.includes(REDACTED)) ||
+      (Array.isArray(mapped) && mapped.some((v) => v === REDACTED));
   }
   if (root === 'body' || root === 'query') {
     let node: any = root === 'body' ? request.body : request.query;
@@ -119,6 +156,40 @@ function applySecret(request: Request, segments: string[], value: string): void 
     }
     return;
   }
+  if (root === 'query' && rest.length === 1) {
+    const key = rest[0];
+    const queryHadPlaceholder =
+      request.query?.[key] === REDACTED ||
+      (Array.isArray(request.query?.[key]) && request.query[key].includes(REDACTED));
+    // Rewrite the path query string: every redacted occurrence (repeated
+    // params included) gets the injected value, URL-encoded by
+    // URLSearchParams; ordinary repeated values are left alone. If the
+    // path disagrees with a placeholder query map, sync it too.
+    const { base, params, fragment } = splitPath(request.path || '');
+    if ([...params.keys()].includes(key)) {
+      const pathHasPlaceholder = params.getAll(key).some((v) => v.includes(REDACTED));
+      const rebuilt = new URLSearchParams();
+      for (const [k, v] of params.entries()) {
+        if (k !== key) { rebuilt.append(k, v); continue; }
+        if (v === REDACTED) rebuilt.append(k, value);
+        else if (v.includes(REDACTED)) rebuilt.append(k, v.split(REDACTED).join(value));
+        // Path/query mismatch: placeholder only in the map, stale value on
+        // the wire — sync it. Repeated ordinary values next to a redacted
+        // one are real data and stay.
+        else if (queryHadPlaceholder && !pathHasPlaceholder) rebuilt.append(k, value);
+        else rebuilt.append(k, v);
+      }
+      request.path = joinPath(base, rebuilt, fragment);
+    } else if (request.path) {
+      params.append(key, value);
+      request.path = joinPath(base, params, fragment);
+    }
+    request.query = request.query || {};
+    request.query[key] = Array.isArray(request.query[key])
+      ? request.query[key].map((v: any) => (v === REDACTED ? value : v))
+      : value;
+    return;
+  }
   if (root === 'body' || root === 'query') {
     let container: any = root === 'body' ? request.body : request.query;
     let wasJsonString = false;
@@ -138,15 +209,6 @@ function applySecret(request: Request, segments: string[], value: string): void 
           : value;
     }
     if (wasJsonString) request.body = JSON.stringify(container);
-    // Keep the recorded path's query string in sync for query secrets.
-    if (root === 'query' && rest.length === 1 && request.path.includes('?')) {
-      const [base, qs] = request.path.split('?', 2);
-      const params = new URLSearchParams(qs);
-      if (params.get(rest[0]) === REDACTED) {
-        params.set(rest[0], value);
-        request.path = `${base}?${params.toString()}`;
-      }
-    }
   }
 }
 
@@ -192,14 +254,18 @@ function stripUnmappedPlaceholders(request: Request): void {
     request.query = stripValue(request.query);
   }
   if (request.path.includes(REDACTED)) {
-    const [base, qs = ''] = request.path.split('?', 2);
-    const params = new URLSearchParams(qs);
+    const { base, params, fragment } = splitPath(request.path);
     const kept = new URLSearchParams();
     for (const [k, v] of params.entries()) {
-      if (v !== REDACTED) kept.append(k, v);
+      if (v !== REDACTED && !v.includes(REDACTED)) kept.append(k, v);
     }
-    const rebuilt = kept.toString();
-    request.path = rebuilt ? `${base}?${rebuilt}` : base;
+    // Credential-like path segments were redacted to a bare placeholder
+    // segment; drop those too rather than sending the placeholder.
+    const cleanBase = base
+      .split('/')
+      .filter((seg) => seg !== REDACTED)
+      .join('/');
+    request.path = joinPath(cleanBase || '/', kept, fragment);
   }
 }
 
@@ -221,7 +287,7 @@ export function validateReplaySecrets(
   const missing: { path: string; envVar: string }[] = [];
   for (const [path, envVar] of Object.entries(config?.secrets || {})) {
     const needed = testCases.some((tc) => placeholderAt(tc.request, parsePath(path)));
-    if (needed && !env[envVar]) missing.push({ path, envVar });
+    if (needed && envSecret(env, envVar) === undefined) missing.push({ path, envVar });
   }
   if (missing.length > 0) throw new MissingReplaySecretError(missing);
 }
@@ -243,8 +309,8 @@ export function resolveForReplay(
   for (const [path, envVar] of Object.entries(config?.secrets || {})) {
     const segments = parsePath(path);
     if (!placeholderAt(request, segments)) continue;
-    const value = env[envVar];
-    if (!value) {
+    const value = envSecret(env, envVar);
+    if (value === undefined) {
       missing.push({ path, envVar });
     } else {
       applySecret(request, segments, value);

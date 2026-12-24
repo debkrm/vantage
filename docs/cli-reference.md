@@ -157,9 +157,9 @@ vantage export --format jest --app-entry ./src/app.ts
 
 ## `vantage doctor --check-recordings [--fix]`
 
-Scans `.vantage/test-set-*/tests/*.yaml` fixtures for likely raw secrets left by recordings made before redaction existed (or with it disabled): sensitive headers, cookie values, secret body fields, and sensitive query parameters, including inside the embedded curl. Reports file and field only — secret values are never printed. Exits `1` when findings remain, so it can gate CI.
+Scans `.vantage/test-set-*/tests/*.yaml` fixtures for likely raw secrets left by recordings made before redaction existed (or with it disabled): sensitive headers, credential cookie values (ordinary cookies are preserved), secret body fields, sensitive query parameters, and credential-like path segments, including inside the embedded curl (`-H`/`--header` in either quote style, `--data*` bodies, and URLs). Malformed YAML fixtures are reported as unscanned rather than skipped. Reports file and field only — secret values are never printed. Exits `1` when findings or unscanned fixtures remain, so it can gate CI. A clean scan is heuristic, not proof that a fixture contains no credentials.
 
-With `--fix`, flagged fixtures are rewritten through the same sanitizer used at recording time (placeholders in place of secrets, curl rebuilt). Sanitizing does not un-leak a secret: if a real credential was ever committed or shared, rotate it.
+With `--fix`, flagged fixtures are rewritten through the same sanitizer used at recording time (placeholders in place of secrets, curl rebuilt); malformed fixtures are left byte-identical and still reported. Sanitizing does not un-leak a secret: if a real credential was ever committed or shared, rotate it.
 
 ```bash
 vantage doctor --check-recordings

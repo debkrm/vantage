@@ -95,9 +95,14 @@ if (command === 'doctor') {
   const findings = scanRecordings(vantageDir, config.redaction);
   if (findings.length === 0) {
     console.log('No likely raw secrets found in .vantage fixtures.');
+    console.log(
+      'Note: this is a heuristic scan of known credential locations. ' +
+      'A clean scan is not proof that a fixture contains no credentials — ' +
+      'review recordings before committing them.'
+    );
     process.exit(0);
   }
-  console.error(`Found ${findings.length} likely raw secret(s) in recordings (values not shown):`);
+  console.error(`Found ${findings.length} likely raw secret(s) / unscanned fixture(s) in recordings (values not shown):`);
   for (const f of findings) {
     console.error(`  ${path.relative(process.cwd(), f.file)}  ${f.field}`);
   }

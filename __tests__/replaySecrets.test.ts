@@ -1,3 +1,4 @@
+import { execFile, execSync } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
@@ -55,8 +56,8 @@ describe('resolveForReplay', () => {
   it('restores mapped placeholders from env: header, cookie, body, query, path', () => {
     const req = resolveForReplay(recordedRequest(), CONFIG, ENV);
     expect(req.headers.authorization).toBe('Bearer injected-token');
-    // all cookie values are redacted at record time; unmapped theme is stripped
-    expect(req.headers.cookie).toBe('session=injected-session');
+    // ordinary cookies survive recording and replay; session is injected
+    expect(req.headers.cookie).toBe('session=injected-session; theme=dark');
     expect(req.body.user.token).toBe('injected-user-token');
     expect(req.body.password).toBe('injected-password');
     expect(req.body.name).toBe('deb');
@@ -71,7 +72,7 @@ describe('resolveForReplay', () => {
     expect(JSON.stringify(req)).not.toContain(REDACTED);
     expect(req.headers.authorization).toBeUndefined();
     expect(req.headers['x-api-key']).toBeUndefined();
-    expect(req.headers.cookie).toBeUndefined();
+    expect(req.headers.cookie).toBe('theme=dark');
     expect(req.body.password).toBeUndefined();
     expect(req.body.user.token).toBeUndefined();
     expect(req.query.api_key).toBeUndefined();
@@ -273,4 +274,177 @@ describe('doctor: legacy recording scan and migration', () => {
     expect(scanRecordings(dir)).toEqual([]);
     expect(migrateRecordings(dir)).toEqual([]);
   });
+});
+
+describe('query resolution: path is source of truth', () => {
+  const cfg = { secrets: { 'query.api_key': 'VANTAGE_API_KEY' } };
+  const base = () => ({
+    method: 'GET', path: '/api/me', headers: {}, body: {}, query: {},
+  }) as any;
+
+  it('resolves placeholder only in path, query map empty', () => {
+    const req = base();
+    req.path = `/api/me?api_key=${REDACTED}&page=2`;
+    const out = resolveForReplay(req, cfg, { VANTAGE_API_KEY: 'injected' });
+    expect(out.path).toBe('/api/me?api_key=injected&page=2');
+    expect(out.query.api_key).toBe('injected');
+  });
+
+  it('syncs stale path value when placeholder is only in query map', () => {
+    const req = base();
+    req.path = '/api/me?api_key=stale-value&page=2';
+    req.query = { api_key: REDACTED, page: '2' };
+    const out = resolveForReplay(req, cfg, { VANTAGE_API_KEY: 'injected' });
+    expect(out.path).toBe('/api/me?api_key=injected&page=2');
+    expect(JSON.stringify(out)).not.toContain('stale-value');
+  });
+
+  it('repeated params: redacted occurrences injected, ordinary ones kept', () => {
+    const req = base();
+    req.path = `/api/me?api_key=${REDACTED}&api_key=other&api_key=${REDACTED}`;
+    req.query = { api_key: REDACTED };
+    const out = resolveForReplay(req, cfg, { VANTAGE_API_KEY: 'injected' });
+    expect(out.path).toBe('/api/me?api_key=injected&api_key=other&api_key=injected');
+  });
+
+  it('URL-encodes injected values and preserves fragments', () => {
+    const req = base();
+    req.path = `/api/me?api_key=${REDACTED}#section`;
+    const out = resolveForReplay(req, cfg, { VANTAGE_API_KEY: 'a b&c=d' });
+    expect(out.path).toContain('api_key=a+b%26c%3Dd');
+    expect(out.path.endsWith('#section')).toBe(true);
+    expect(out.query.api_key).toBe('a b&c=d');
+  });
+
+  it('whitespace-only env values count as missing, real spaces preserved', () => {
+    const req = base();
+    req.path = `/api/me?api_key=${REDACTED}`;
+    expect(() => resolveForReplay(req, cfg, { VANTAGE_API_KEY: '   ' }))
+      .toThrow(/MISSING_REPLAY_SECRET/);
+    expect(() => validateReplaySecrets([{ request: req }], cfg, { VANTAGE_API_KEY: '\t\n' }))
+      .toThrow(/MISSING_REPLAY_SECRET/);
+    const out = resolveForReplay(req, cfg, { VANTAGE_API_KEY: ' padded ' });
+    expect(out.query.api_key).toBe(' padded ');
+  });
+});
+
+describe('doctor: malformed fixtures and wider curl scan', () => {
+  function dirWith(files: Record<string, string>): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vantage-doctor2-'));
+    const testsDir = path.join(dir, 'test-set-0', 'tests');
+    fs.mkdirSync(testsDir, { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      fs.writeFileSync(path.join(testsDir, name), content);
+    }
+    return dir;
+  }
+
+  it('reports malformed YAML as unscanned, --fix leaves it byte-identical', () => {
+    const broken = 'request: [unclosed\n\t- bad: : :\n';
+    const dir = dirWith({ 'broken.yaml': broken });
+    const findings = scanRecordings(dir);
+    expect(findings).toHaveLength(1);
+    expect(findings[0].kind).toBe('unscanned');
+    expect(JSON.stringify(findings)).not.toContain('unclosed');
+    expect(migrateRecordings(dir)).toEqual([]);
+    const after = fs.readFileSync(path.join(dir, 'test-set-0', 'tests', 'broken.yaml'), 'utf8');
+    expect(after).toBe(broken);
+    // Still reported after --fix, so the CLI exits non-zero.
+    expect(scanRecordings(dir)).toHaveLength(1);
+  });
+
+  it('scans curl -H double-quoted, --data bodies, URL query and path segments', () => {
+    const fixture = {
+      id: 'get-api-me-1',
+      metadata: { created_at: new Date().toISOString(), app_port: 3000, vantage_version: '1.0.2' },
+      request: {
+        method: 'POST',
+        path: `/api/reset/token/${SECRET}`,
+        headers: { cookie: `theme=dark; session=${SECRET}` },
+        body: {},
+        query: {},
+      },
+      response: { status: 200, headers: {}, body: {} },
+      curl: [
+        `curl --request POST --url 'http://localhost:3000/api/login?api_key=${SECRET}'`,
+        `  -H "authorization: Bearer ${SECRET}"`,
+        `  --data-raw '{"password":"${SECRET}"}'`,
+        `  --data 'otp=123456&api_key=${SECRET}'`,
+      ].join(' \\\n'),
+    };
+    const dir = dirWith({ 'get-api-me-1.yaml': yaml.stringify(fixture) });
+    const fields = scanRecordings(dir).map((f) => f.field);
+    expect(fields).toContain('request.path/token/<redacted-segment>');
+    expect(fields).toContain('request.headers.cookie.session');
+    expect(fields).not.toContain('request.headers.cookie.theme');
+    expect(fields).toContain('curl.authorization');
+    expect(fields).toContain('curl.body.password');
+    expect(fields).toContain('curl.body.api_key');
+    expect(fields).toContain('curl.url?api_key');
+    expect(JSON.stringify(scanRecordings(dir))).not.toContain(SECRET);
+    // --fix migrates and rescans clean (path segment + rebuilt curl).
+    expect(migrateRecordings(dir)).toHaveLength(1);
+    expect(scanRecordings(dir)).toEqual([]);
+    const content = fs.readFileSync(path.join(dir, 'test-set-0', 'tests', 'get-api-me-1.yaml'), 'utf8');
+    expect(content).not.toContain(SECRET);
+    expect(content).toContain('theme=dark');
+  });
+});
+
+describe('CLI: missing secret blocks app command and pre_test', () => {
+  it('exits non-zero, spawns nothing, sends zero HTTP requests', async () => {
+    const repoRoot = path.join(__dirname, '..');
+    const cli = path.join(repoRoot, 'dist', 'cli.js');
+    if (!fs.existsSync(cli)) {
+      execSync('npx tsc', { cwd: repoRoot, stdio: 'inherit' });
+    }
+    let hits = 0;
+    const target = http.createServer((_req, res) => { hits++; res.end('{}'); });
+    await new Promise<void>((r) => target.listen(0, '127.0.0.1', r));
+    const port = (target.address() as any).port;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vantage-cli-missing-'));
+    try {
+      const testsDir = path.join(dir, '.vantage', 'test-set-0', 'tests');
+      fs.mkdirSync(testsDir, { recursive: true });
+      fs.writeFileSync(path.join(testsDir, 'get-api-me-1.yaml'), yaml.stringify({
+        id: 'get-api-me-1',
+        metadata: { created_at: new Date().toISOString(), app_port: port, vantage_version: '1.0.3' },
+        request: {
+          method: 'GET', path: '/api/me',
+          headers: { authorization: REDACTED }, body: {}, query: {},
+        },
+        response: { status: 200, headers: {}, body: { ok: true } },
+        curl: '',
+      }));
+      const appMarker = path.join(dir, 'app-ran');
+      const preMarker = path.join(dir, 'pre-ran');
+      fs.writeFileSync(path.join(dir, '.vantage', 'vantage.config.yaml'), yaml.stringify({
+        version: 1,
+        app_port: port,
+        replay: { secrets: { 'headers.authorization': 'VANTAGE_MISSING_TOKEN_XYZ' } },
+        scripts: { pre_test: `touch ${preMarker}` },
+      }));
+      const env = { ...process.env };
+      delete env.VANTAGE_MISSING_TOKEN_XYZ;
+      const { code, output } = await new Promise<{ code: number; output: string }>((resolve) => {
+        execFile(
+          process.execPath,
+          [cli, 'test', '--ci', '-c', `touch ${appMarker}`, '--target', `http://127.0.0.1:${port}`],
+          { cwd: dir, env, timeout: 30000 },
+          (err: any, stdout, stderr) =>
+            resolve({ code: err ? err.code ?? 1 : 0, output: `${stdout}\n${stderr}` })
+        );
+      });
+      // Ink renders to a TTY stream, so assert on behaviour, not output:
+      // non-zero exit, app/pre_test never ran, zero HTTP requests.
+      expect(code).not.toBe(0);
+      void output;
+      expect(fs.existsSync(appMarker)).toBe(false);
+      expect(fs.existsSync(preMarker)).toBe(false);
+      expect(hits).toBe(0);
+    } finally {
+      target.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60000);
 });

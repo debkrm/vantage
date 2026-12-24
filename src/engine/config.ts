@@ -61,6 +61,7 @@ export function mergeConfig(parsed: Partial<VantageConfig>): VantageConfig {
       headers: parsed.redaction?.headers,
       body_fields: parsed.redaction?.body_fields,
       query_params: parsed.redaction?.query_params,
+      cookies: parsed.redaction?.cookies,
     },
     replay: {
       secrets: parsed.replay?.secrets,

@@ -17,9 +17,11 @@ import {
   REDACTED,
   RedactionConfig,
   isSensitiveBodyField,
+  isSensitiveCookieName,
   isSensitiveHeaderName,
   isSensitiveQueryParam,
   sanitizeTestCase,
+  sensitivePathSegments,
   splitSetCookieString,
 } from './redaction.js';
 import { buildCurl } from './storage.js';
@@ -27,7 +29,7 @@ import { buildCurl } from './storage.js';
 export interface RecordingFinding {
   file: string;
   field: string;
-  kind: 'header' | 'cookie' | 'body' | 'query' | 'path' | 'curl';
+  kind: 'header' | 'cookie' | 'body' | 'query' | 'path' | 'curl' | 'unscanned';
 }
 
 function isRawSecret(value: any): boolean {
@@ -46,8 +48,9 @@ function scanHeaders(
     if (lower === 'cookie') {
       for (const seg of String(value).split(';')) {
         const eq = seg.indexOf('=');
-        if (eq !== -1 && isRawSecret(seg.slice(eq + 1).trim())) {
-          findings.push({ file, field: `${prefix}.cookie.${seg.slice(0, eq).trim()}`, kind: 'cookie' });
+        const cookieName = eq === -1 ? '' : seg.slice(0, eq).trim();
+        if (eq !== -1 && isSensitiveCookieName(cookieName, config) && isRawSecret(seg.slice(eq + 1).trim())) {
+          findings.push({ file, field: `${prefix}.cookie.${cookieName}`, kind: 'cookie' });
         }
       }
     } else if (lower === 'set-cookie') {
@@ -56,8 +59,9 @@ function scanHeaders(
         for (const cookie of splitSetCookieString(String(v))) {
           const first = cookie.split(';')[0];
           const eq = first.indexOf('=');
-          if (eq !== -1 && isRawSecret(first.slice(eq + 1).trim())) {
-            findings.push({ file, field: `${prefix}.set-cookie.${first.slice(0, eq).trim()}`, kind: 'cookie' });
+          const cookieName = eq === -1 ? '' : first.slice(0, eq).trim();
+          if (eq !== -1 && isSensitiveCookieName(cookieName, config) && isRawSecret(first.slice(eq + 1).trim())) {
+            findings.push({ file, field: `${prefix}.set-cookie.${cookieName}`, kind: 'cookie' });
           }
         }
       }
@@ -122,6 +126,87 @@ function scanQuery(
   }
 }
 
+
+/** Flag sensitive query params and credential-like segments in a path/URL. */
+function scanPath(
+  rawPath: string,
+  prefix: string,
+  file: string,
+  config: RedactionConfig | undefined,
+  findings: RecordingFinding[]
+): void {
+  if (!rawPath) return;
+  const noFrag = rawPath.split('#')[0];
+  const qIdx = noFrag.indexOf('?');
+  const pathname = qIdx === -1 ? noFrag : noFrag.slice(0, qIdx);
+  for (const i of sensitivePathSegments(pathname)) {
+    const prev = pathname.split('/')[i - 1] || 'segment';
+    findings.push({ file, field: `${prefix}/${prev}/<redacted-segment>`, kind: 'path' });
+  }
+  if (qIdx !== -1) {
+    for (const [key, val] of new URLSearchParams(noFrag.slice(qIdx + 1)).entries()) {
+      if (isSensitiveQueryParam(key, config) && isRawSecret(val)) {
+        findings.push({ file, field: `${prefix}?${key}`, kind: 'path' });
+      }
+    }
+  }
+}
+
+/** Extract curl flag arguments in common quoting styles: --flag 'x',
+ * --flag "x", --flag=x, -H 'x', and bare unquoted values. */
+function curlFlagValues(curl: string, flags: string[]): string[] {
+  const values: string[] = [];
+  const flagAlt = flags.map((f) => f.replace(/-/g, '\\-')).join('|');
+  const re = new RegExp(
+    `(?:^|\\s)(?:${flagAlt})(?:=|\\s+)(?:'([^']*)'|"([^"]*)"|(\\S+))`,
+    'g'
+  );
+  for (const match of curl.matchAll(re)) {
+    values.push(match[1] ?? match[2] ?? match[3] ?? '');
+  }
+  return values;
+}
+
+function scanCurl(
+  curl: string,
+  file: string,
+  config: RedactionConfig | undefined,
+  findings: RecordingFinding[]
+): void {
+  if (!curl) return;
+  for (const header of curlFlagValues(curl, ['--header', '-H'])) {
+    const colon = header.indexOf(':');
+    if (colon === -1) continue;
+    const name = header.slice(0, colon).trim();
+    const value = header.slice(colon + 1).trim();
+    if (name.toLowerCase() === 'cookie') {
+      for (const seg of value.split(';')) {
+        const eq = seg.indexOf('=');
+        const cookieName = eq === -1 ? '' : seg.slice(0, eq).trim();
+        if (eq !== -1 && isSensitiveCookieName(cookieName, config) && isRawSecret(seg.slice(eq + 1).trim())) {
+          findings.push({ file, field: `curl.cookie.${cookieName}`, kind: 'curl' });
+        }
+      }
+    } else if (isSensitiveHeaderName(name, config) && isRawSecret(value)) {
+      findings.push({ file, field: `curl.${name.toLowerCase()}`, kind: 'curl' });
+    }
+  }
+  for (const body of curlFlagValues(curl, [
+    '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode', '-d',
+  ])) {
+    if (body && body !== '<binary data omitted>') {
+      scanBody(body, 'curl.body', file, config, findings);
+    }
+  }
+  for (const url of curlFlagValues(curl, ['--url'])) {
+    scanPath(url, 'curl.url', file, config, findings);
+  }
+  // Bare URL token (curl https://...?api_key=...) with no --url flag.
+  for (const match of curl.matchAll(/https?:\/\/[^\s'"]+/g)) {
+    scanPath(match[0], 'curl.url', file, config, findings);
+  }
+}
+
 export function scanTestCase(
   testCase: any,
   file: string,
@@ -134,30 +219,13 @@ export function scanTestCase(
   scanBody(testCase?.response?.body, 'response.body', file, config, findings);
   scanQuery(testCase?.request?.query, 'request.query', file, config, findings);
   const reqPath: string = testCase?.request?.path || '';
-  if (reqPath.includes('?')) {
-    for (const [key, val] of new URLSearchParams(reqPath.split('?', 2)[1]).entries()) {
-      if (isSensitiveQueryParam(key, config) && isRawSecret(val)) {
-        findings.push({ file, field: `request.path?${key}`, kind: 'path' });
-      }
-    }
-  }
+  scanPath(reqPath, 'request.path', file, config, findings);
   // The embedded curl duplicates request headers/body; flag raw values there
   // too, since a fixture can leak through curl alone.
-  const curl: string = testCase?.curl || '';
-  for (const match of curl.matchAll(/--header '([^:]+): ([^']*)'/g)) {
-    const [, name, value] = match;
-    if (name.toLowerCase() === 'cookie') {
-      for (const seg of value.split(';')) {
-        const eq = seg.indexOf('=');
-        if (eq !== -1 && isRawSecret(seg.slice(eq + 1).trim())) {
-          findings.push({ file, field: `curl.cookie.${seg.slice(0, eq).trim()}`, kind: 'curl' });
-        }
-      }
-    } else if (isSensitiveHeaderName(name, config) && isRawSecret(value)) {
-      findings.push({ file, field: `curl.${name.toLowerCase()}`, kind: 'curl' });
-    }
-  }
-  return findings;
+  scanCurl(testCase?.curl || '', file, config, findings);
+  return findings.filter(
+    (f, i) => findings.findIndex((g) => g.file === f.file && g.field === f.field) === i
+  );
 }
 
 function fixtureFiles(vantageDir: string): string[] {
@@ -184,7 +252,11 @@ export function scanRecordings(
     let parsed: any;
     try {
       parsed = yaml.parse(fs.readFileSync(file, 'utf8'));
+      if (!parsed || typeof parsed !== 'object') throw new Error('not a fixture');
     } catch {
+      // Never silently skip: an unscanned fixture is a finding, reported
+      // without exposing its contents.
+      findings.push({ file, field: '(unscanned: malformed YAML)', kind: 'unscanned' });
       continue;
     }
     findings.push(...scanTestCase(parsed, file, config));
@@ -206,7 +278,10 @@ export function migrateRecordings(
     let parsed: any;
     try {
       parsed = yaml.parse(fs.readFileSync(file, 'utf8'));
+      if (!parsed || typeof parsed !== 'object') throw new Error('not a fixture');
     } catch {
+      // Leave malformed fixtures byte-identical; scanRecordings reports
+      // them as unscanned findings so --fix still exits non-zero.
       continue;
     }
     if (scanTestCase(parsed, file, config).length === 0) continue;

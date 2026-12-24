@@ -25,6 +25,13 @@ export interface RedactionConfig {
   body_fields?: string[];
   /** Extra query parameter names to redact, in addition to the defaults. */
   query_params?: string[];
+  /**
+   * Extra cookie names whose values are redacted, in addition to the
+   * sensitive-name defaults. Ordinary cookies (theme, locale, ...) are
+   * preserved so replay does not silently change request state; add your
+   * session cookie's name here if it is not a known sensitive name.
+   */
+  cookies?: string[];
 }
 
 const DEFAULT_REDACTED_HEADERS = new Set([
@@ -82,6 +89,26 @@ const DEFAULT_REDACTED_BODY_FIELDS = new Set([
   'national_id',
 ]);
 
+/**
+ * Cookie names treated as credentials. Cookie-name matching is heuristic:
+ * a custom session cookie name (e.g. `myapp_login`) will not be caught
+ * unless added via `redaction.cookies`. Ordinary preference cookies are
+ * deliberately preserved — redacting every cookie silently changes the
+ * request at replay and breaks regression tests for non-auth reasons.
+ */
+const DEFAULT_SENSITIVE_COOKIE_NAMES = new Set([
+  'session', 'sid', 'sessionid', 'session_id', 'connect.sid', 'phpsessid',
+  'jsessionid', 'asp.net_sessionid', 'auth', 'auth_token', 'access_token',
+  'refresh_token', 'id_token', 'token', 'jwt', 'bearer', 'csrf', 'xsrf',
+  'csrf_token', 'xsrf_token', '_csrf', 'remember', 'remember_me',
+  'remember_token', 'api_key', 'secret', 'password', 'credential',
+  'refresh', 'login', 'sso', 'oauth_token',
+]);
+const SENSITIVE_COOKIE_SEGMENTS = new Set([
+  'session', 'sid', 'auth', 'token', 'secret', 'jwt', 'csrf', 'xsrf',
+  'password', 'credential', 'refresh', 'login', 'sso',
+]);
+
 const DEFAULT_REDACTED_QUERY_PARAMS = new Set([
   'access_token',
   'refresh_token',
@@ -128,6 +155,15 @@ export function isSensitiveQueryParam(name: string, config?: RedactionConfig): b
   );
 }
 
+export function isSensitiveCookieName(name: string, config?: RedactionConfig): boolean {
+  const lower = name.trim().toLowerCase();
+  if (DEFAULT_SENSITIVE_COOKIE_NAMES.has(lower)) return true;
+  if ((config?.cookies || []).some((c) => c.trim().toLowerCase() === lower)) return true;
+  // Segment match catches myapp_session / auth-token without flagging
+  // names that merely contain the letters (author, tokenizer).
+  return lower.split(/[^a-z0-9]+/).some((seg) => SENSITIVE_COOKIE_SEGMENTS.has(seg));
+}
+
 function isSensitiveHeader(name: string, extra: Set<string>): boolean {
   const lower = name.toLowerCase();
   return (
@@ -166,7 +202,11 @@ export function splitSetCookieString(value: string): string[] {
   return cookies.filter(Boolean);
 }
 
-function redactCookieValue(value: string, isSetCookie: boolean): string {
+function redactCookieValue(
+  value: string,
+  isSetCookie: boolean,
+  config?: RedactionConfig
+): string {
   const parts = isSetCookie ? splitSetCookieString(value) : [value];
   return parts
     .map((part) => {
@@ -179,6 +219,9 @@ function redactCookieValue(value: string, isSetCookie: boolean): string {
           // For Set-Cookie only the first name=value is the cookie itself;
           // later segments are attributes (Path=/, SameSite=Lax, ...).
           if (isSetCookie && index > 0) return segment;
+          // Same sensitive-name policy for Cookie and Set-Cookie:
+          // ordinary cookies keep their values, credential cookies don't.
+          if (!isSensitiveCookieName(name, config)) return segment;
           return `${name}=${REDACTED}`;
         })
         .join(';');
@@ -197,10 +240,10 @@ export function sanitizeHeaders(
     const lower = name.toLowerCase();
     if (lower === 'set-cookie') {
       out[name] = Array.isArray(value)
-        ? value.map((v) => redactCookieValue(String(v), true))
-        : redactCookieValue(String(value), true);
+        ? value.map((v) => redactCookieValue(String(v), true, config))
+        : redactCookieValue(String(value), true, config);
     } else if (lower === 'cookie') {
-      out[name] = redactCookieValue(String(value), false);
+      out[name] = redactCookieValue(String(value), false, config);
     } else if (isSensitiveHeader(name, extra)) {
       out[name] = REDACTED;
     } else {
@@ -334,9 +377,55 @@ export function sanitizeQuery(
   return walk(query);
 }
 
-/** Redact sensitive query parameters inside a recorded path/URL string. */
+const PATH_SECRET_KEYWORDS = new Set([
+  'token', 'secret', 'apikey', 'api-key', 'access-token', 'refresh-token',
+  'session', 'password', 'credential', 'reset-token', 'auth-token',
+]);
+const PATH_COMMON_SEGMENTS = new Set([
+  'login', 'logout', 'callback', 'verify', 'confirm', 'refresh', 'new',
+  'edit', 'create', 'delete', 'list',
+]);
+const JWT_SEGMENT = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+/**
+ * Indexes of path segments that look like embedded credentials: a long
+ * segment following a keyword like /token/<value>, or a JWT-shaped segment.
+ * Heuristic only — arbitrary opaque path secrets cannot be reliably found.
+ */
+export function sensitivePathSegments(pathname: string): number[] {
+  const segments = pathname.split('/');
+  const out: number[] = [];
+  segments.forEach((segment, i) => {
+    let decoded = segment;
+    try { decoded = decodeURIComponent(segment); } catch { /* keep raw */ }
+    if (JWT_SEGMENT.test(decoded)) { out.push(i); return; }
+    const prev = (segments[i - 1] || '').toLowerCase();
+    if (
+      PATH_SECRET_KEYWORDS.has(prev) &&
+      decoded.length >= 8 &&
+      !PATH_COMMON_SEGMENTS.has(decoded.toLowerCase()) &&
+      decoded !== REDACTED
+    ) out.push(i);
+  });
+  return out;
+}
+
+/** Redact sensitive query parameters and credential-like path segments. */
 export function sanitizePath(path: string, config?: RedactionConfig): string {
-  if (!path || !isRedactionEnabled(config) || !path.includes('?')) return path;
+  if (!path || !isRedactionEnabled(config)) return path;
+  const hashIdx0 = path.indexOf('#');
+  const fragment0 = hashIdx0 === -1 ? '' : path.slice(hashIdx0);
+  const noFrag = hashIdx0 === -1 ? path : path.slice(0, hashIdx0);
+  const qIdx0 = noFrag.indexOf('?');
+  const pathname = qIdx0 === -1 ? noFrag : noFrag.slice(0, qIdx0);
+  const rest = qIdx0 === -1 ? '' : noFrag.slice(qIdx0);
+  const secretIdx = sensitivePathSegments(pathname);
+  if (secretIdx.length > 0) {
+    const segments = pathname.split('/');
+    for (const i of secretIdx) segments[i] = REDACTED;
+    path = segments.join('/') + rest + fragment0;
+  }
+  if (!path.includes('?')) return path;
   const params = new Set([
     ...QUERY_PARAMS_NORMALIZED,
     ...normalizedSet(config?.query_params || []),

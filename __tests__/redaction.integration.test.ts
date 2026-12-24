@@ -68,15 +68,17 @@ describe('Set-Cookie hardening', () => {
   it('handles array values, = in values, empty values, unusual names', () => {
     const out = sanitizeHeaders({
       'set-cookie': [
-        `a.b-c_d=${SECRET}==; Path=/`,
-        'empty=; Path=/',
-        `weird!name=${SECRET}; HttpOnly`,
+        `my-session.v2=${SECRET}==; Path=/`,
+        'auth_token=; Path=/',
+        `weird!token=${SECRET}; HttpOnly`,
+        'theme=dark; Path=/',
       ],
     })['set-cookie'];
     expect(Array.isArray(out)).toBe(true);
     expect(JSON.stringify(out)).not.toContain(SECRET);
-    expect(out[0]).toContain(`a.b-c_d=${REDACTED}`);
-    expect(out[1]).toContain(`empty=${REDACTED}`);
+    expect(out[0]).toContain(`my-session.v2=${REDACTED}`);
+    expect(out[1]).toContain(`auth_token=${REDACTED}`);
+    expect(out[3]).toContain('theme=dark');
   });
 });
 

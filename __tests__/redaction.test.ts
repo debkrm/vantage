@@ -56,12 +56,12 @@ describe('redaction defaults', () => {
     expect(headers['X-Request-Id']).toBe('keep-me');
   });
 
-  it('redacts cookie values but preserves names and Set-Cookie attributes', () => {
+  it('redacts sensitive cookie values, preserves ordinary cookies and attributes', () => {
     const headers = sanitizeHeaders({
-      cookie: `session=${SECRET}; theme=dark`,
+      cookie: `session=${SECRET}; theme=dark; locale=en`,
       'set-cookie': `session=${SECRET}; HttpOnly; Secure; SameSite=Lax; Path=/`,
     });
-    expect(headers.cookie).toBe(`session=${REDACTED}; theme=${REDACTED}`);
+    expect(headers.cookie).toBe(`session=${REDACTED}; theme=dark; locale=en`);
     expect(headers['set-cookie']).toBe(
       `session=${REDACTED}; HttpOnly; Secure; SameSite=Lax; Path=/`
     );
@@ -94,6 +94,20 @@ describe('redaction defaults', () => {
     const p = sanitizePath(`/cb?code=${SECRET}&state=ok`);
     expect(p).not.toContain(SECRET);
     expect(p).toContain('state=ok');
+  });
+
+  it('redacts configured custom cookie names, keeps ordinary Set-Cookie values', () => {
+    const headers = sanitizeHeaders(
+      {
+        cookie: `myapp_login=${SECRET}; theme=dark`,
+        'set-cookie': [`theme=dark; Path=/`, `myapp_login=${SECRET}; HttpOnly`],
+      },
+      { cookies: ['myapp_login'] }
+    );
+    expect(headers.cookie).toBe(`myapp_login=${REDACTED}; theme=dark`);
+    expect(headers['set-cookie'][0]).toBe('theme=dark; Path=/');
+    expect(headers['set-cookie'][1]).toBe(`myapp_login=${REDACTED}; HttpOnly`);
+    expect(JSON.stringify(headers)).not.toContain(SECRET);
   });
 
   it('supports extra configured fields and headers', () => {
