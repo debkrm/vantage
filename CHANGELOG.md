@@ -4,6 +4,15 @@ All notable changes to vantage-cli are documented here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Body values shaped like a credential (`Bearer <token>`, `Basic <base64>`)
+  are redacted under any field name, and so is a raw token under `auth` or
+  `authorization`. `vantage doctor --check-recordings [--fix]` covers both.
+  Ordinary values such as `auth: "enabled"` are kept (#46).
+
 ## [1.1.0] - 2026-12-24
 
 Recording safety by default. Recorded API tests should not preserve raw

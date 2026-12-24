@@ -141,7 +141,7 @@ scripts:
 
 ## Recording safety
 
-Recordings are redacted **by default before anything is saved**: authorization/API-key headers, credential cookie values (`session`, `sid`, `auth`, `token`, ...; ordinary cookies like `theme`/`locale` are preserved so replay state does not change), sensitive `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
+Recordings are redacted **by default before anything is saved**: authorization/API-key headers, credential cookie values (`session`, `sid`, `auth`, `token`, ...; ordinary cookies like `theme`/`locale` are preserved so replay state does not change), sensitive `Set-Cookie` values, known secret and payment body fields, `Bearer <token>` and `Basic <base64>` body values under any field name, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
 
 ```yaml
 redaction:

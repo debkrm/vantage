@@ -36,7 +36,8 @@ What to expect:
 Vantage records real HTTP traffic, so what it persists matters. Since
 1.1.0, recordings are redacted **by default before anything is saved**:
 authorization/API-key headers, credential cookie values, sensitive
-`Set-Cookie` values, known secret and payment body fields, sensitive query
+`Set-Cookie` values, known secret and payment body fields, `Bearer <token>`
+and `Basic <base64>` body values under any field name, sensitive query
 parameters, and credential-like path segments are replaced with
 `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and
 Jest/pytest exports, in both proxy and Express SDK modes. Secrets are

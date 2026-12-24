@@ -282,7 +282,13 @@ describe('replay failure report safety', () => {
     const target = http.createServer((req, res) => {
       seenHeaders = req.headers;
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ access_token: 'fresh-secret-123', status: 'failure' }));
+      res.end(
+        JSON.stringify({
+          access_token: 'fresh-secret-123',
+          auth: 'Bearer fresh-secret-123',
+          status: 'failure',
+        })
+      );
     });
     const port = await freePort();
     await new Promise<void>((r) => target.listen(port, '127.0.0.1', r));
@@ -305,7 +311,7 @@ describe('replay failure report safety', () => {
         response: {
           status: 200,
           headers: { 'content-type': 'application/json' },
-          body: { access_token: REDACTED, status: 'success' },
+          body: { access_token: REDACTED, auth: REDACTED, status: 'success' },
         },
         curl: '',
       } as any;

@@ -16,6 +16,7 @@ import yaml from 'yaml';
 import {
   REDACTED,
   RedactionConfig,
+  isCredentialValue,
   isSensitiveBodyField,
   isSensitiveCookieName,
   isSensitiveHeaderName,
@@ -79,6 +80,10 @@ function scanBody(
   findings: RecordingFinding[]
 ): void {
   if (typeof body === 'string') {
+    if (isCredentialValue(body)) {
+      findings.push({ file, field: prefix, kind: 'body' });
+      return;
+    }
     const trimmed = body.trim();
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
@@ -88,7 +93,7 @@ function scanBody(
     }
     if (trimmed && !/[\s<>]/.test(trimmed) && trimmed.includes('=')) {
       for (const [key, val] of new URLSearchParams(trimmed).entries()) {
-        if (isSensitiveBodyField(key, config) && isRawSecret(val)) {
+        if (isSensitiveBodyField(key, val, config) && isRawSecret(val)) {
           findings.push({ file, field: `${prefix}.${key}`, kind: 'body' });
         }
       }
@@ -101,7 +106,7 @@ function scanBody(
   }
   if (body && typeof body === 'object') {
     for (const [key, val] of Object.entries(body)) {
-      if (isSensitiveBodyField(key, config) && isRawSecret(val as any)) {
+      if (isSensitiveBodyField(key, val, config) && isRawSecret(val as any)) {
         findings.push({ file, field: `${prefix}.${key}`, kind: 'body' });
       } else {
         scanBody(val, `${prefix}.${key}`, file, config, findings);
