@@ -46,6 +46,17 @@ describe('runTest failure categories', () => {
   let requests: string[];
   // What the live app answers; each test changes only what it is about.
   let live: { status: number; headers: Record<string, string>; body: unknown };
+  const noProxy = process.env.no_proxy;
+
+  // axios follows HTTP_PROXY, so keep the requests to our server on this machine.
+  beforeAll(() => {
+    process.env.no_proxy = '127.0.0.1';
+  });
+
+  afterAll(() => {
+    if (noProxy === undefined) delete process.env.no_proxy;
+    else process.env.no_proxy = noProxy;
+  });
 
   beforeEach(async () => {
     requests = [];
