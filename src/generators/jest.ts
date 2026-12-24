@@ -127,7 +127,7 @@ function appSpecifier(entry: string, outputDir: string): string {
 export const jestGenerator: TestGenerator = {
   generate(testCases: TestCase[], options: GeneratorOptions): GeneratedFile[] {
     // Exports must never carry raw secrets, including from legacy recordings.
-    testCases = testCases.map(tc => sanitizeTestCase(tc));
+    testCases = testCases.map(tc => sanitizeTestCase(tc, options.redactionConfig));
     const appEntry = JSON.stringify(options.appEntry
       ? appSpecifier(options.appEntry, options.outputDir ?? '.')
       : '../../src/app');

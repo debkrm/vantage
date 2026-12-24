@@ -3,4 +3,7 @@ dist/
 *.log
 .DS_Store
 AGENTS.md
-.vantage/
+# Sanitized recordings are meant to be committed for CI;
+# only generated reports and temp files are ignored.
+.vantage/reports/
+.vantage/tmp/

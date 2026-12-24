@@ -231,6 +231,9 @@ export const App = ({
 
       setLogs(prev => [
         ...prev,
+        ...(config.redaction?.enabled === false
+          ? ['WARNING: Recording redaction is disabled (redaction.enabled: false). Recorded requests and responses may contain credentials.']
+          : []),
         `Config loaded (app_port: ${config.app_port}, record_port: ${recordPort})`,
         `Created test-set-${nextIndex}`,
         `Record server listening on port ${recordPort}...`,
@@ -456,7 +459,8 @@ export const App = ({
         targetUrl, 
         testSetName: `test-set-${targetSetExport.index}`,
         noiseConfig,
-        containerConfigs: config.containers
+        containerConfigs: config.containers,
+        redactionConfig: config.redaction
       });
 
       fs.mkdirSync(outputDir, { recursive: true });

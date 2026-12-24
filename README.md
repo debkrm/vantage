@@ -119,7 +119,7 @@ Full guides, CLI reference and examples: **https://vantagecli.vercel.app/docs**
 
 ## Configuration
 
-Control noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
+Control redaction, noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
 
 ```yaml
 noise:
@@ -138,6 +138,27 @@ containers:
 scripts:
   pre_test: "npx prisma db push"
 ```
+
+## Recording safety
+
+Recordings are redacted **by default before anything is saved**: authorization/cookie/API-key headers, `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
+
+```yaml
+redaction:
+  enabled: true        # set false only if you fully control where recordings go; the CLI warns loudly
+  headers: [x-custom-auth]
+  body_fields: [otp]
+  query_params: [session_ref]
+```
+
+Sanitized fixtures are meant to be committed so CI and teammates can replay them. Ignore only generated output:
+
+```gitignore
+.vantage/reports/
+.vantage/tmp/
+```
+
+Limits: redaction is heuristic. It covers known credential locations in structured JSON/form bodies, headers, cookies, and query strings; it cannot reliably find secrets inside opaque free-text, XML, or binary payloads, so review recordings before committing. Recordings made before redaction existed may already contain raw secrets — scan them and rotate any credential that was committed.
 
 ## CLI Reference
 

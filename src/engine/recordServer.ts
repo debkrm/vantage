@@ -1,6 +1,7 @@
 import express from 'express';
 import { saveTestCase } from './storage.js';
 import { loadConfig } from './config.js';
+import { hasOpaqueBody, sanitizePath, warnIfRedactionDisabled, RedactionConfig } from './redaction.js';
 import axios from 'axios';
 
 export function startRecordServer(
@@ -8,7 +9,8 @@ export function startRecordServer(
   testSetDir: string,
   appPort: number | null,
   proxyPort: number | undefined,
-  onRecord: (id: string, path: string) => void
+  onRecord: (id: string, path: string) => void,
+  redactionConfig?: RedactionConfig
 ) {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
@@ -16,6 +18,8 @@ export function startRecordServer(
   app.use(express.raw({ type: '*/*', limit: '50mb' }));
 
   const config = loadConfig();
+  if (redactionConfig !== undefined) config.redaction = redactionConfig;
+  warnIfRedactionDisabled(config.redaction);
   const ignorePaths = config.noise?.ignore_paths || [];
 
   function shouldIgnore(url: string): boolean {
@@ -67,8 +71,11 @@ export function startRecordServer(
         };
 
         if (!shouldIgnore(req.originalUrl)) {
+          if (hasOpaqueBody({ request: requestData, response: responseData } as any)) {
+            console.warn('[Vantage] Recorded a non-JSON/non-form body; redaction cannot reliably find secrets in opaque payloads. Review before committing.');
+          }
           const id = saveTestCase(testSetDir, { request: requestData, response: responseData }, proxyPort, config.redaction);
-          onRecord(id, req.originalUrl);
+          onRecord(id, sanitizePath(req.originalUrl, config.redaction));
         }
 
         // Relay actual response to client
@@ -88,8 +95,11 @@ export function startRecordServer(
       try {
         const { request, response } = req.body;
         if (!shouldIgnore(request.path)) {
+          if (hasOpaqueBody({ request, response })) {
+            console.warn('[Vantage] Recorded a non-JSON/non-form body; redaction cannot reliably find secrets in opaque payloads. Review before committing.');
+          }
           const id = saveTestCase(testSetDir, { request, response }, appPort, config.redaction);
-          onRecord(id, request.path);
+          onRecord(id, sanitizePath(request.path, config.redaction));
           res.status(200).json({ success: true, id });
         } else {
           res.status(200).json({ success: true, ignored: true });

@@ -145,7 +145,7 @@ function generateTestFunc(
 export const pytestGenerator: TestGenerator = {
   generate(testCases: TestCase[], options: GeneratorOptions): GeneratedFile[] {
     // Exports must never carry raw secrets, including from legacy recordings.
-    testCases = testCases.map(tc => sanitizeTestCase(tc));
+    testCases = testCases.map(tc => sanitizeTestCase(tc, options.redactionConfig));
     const baseUrl = options.targetUrl || 'http://localhost:3000';
     const noiseFields = new Set(options.noiseConfig?.body_fields || []);
     const extraNoiseHeaders = new Set((options.noiseConfig?.headers || []).map(h => h.toLowerCase()));

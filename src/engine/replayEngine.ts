@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { TestCase } from './storage.js';
 import { NoiseConfig, filterNoise } from './noiseFilter.js';
-import { REDACTED, RedactionConfig, sanitizeResponseForComparison } from './redaction.js';
+import { RedactionConfig, sanitizeResponseForComparison, stripRedactedHeadersForReplay } from './redaction.js';
 import * as diff from 'diff';
 import { performance } from 'perf_hooks';
 
@@ -29,13 +29,12 @@ export async function runTest(
 
   try {
     // Strip hop-by-hop headers that cause hanging on replay
+    // Never send the redaction placeholder as a credential, including
+    // inside compound Cookie values. Env-var secret injection at replay
+    // is PR 2 of #42; until then redacted values are omitted.
     const cleanHeaders: Record<string, string> = {};
-    for (const [key, value] of Object.entries(testCase.request.headers || {})) {
-      const lowerKey = key.toLowerCase();
-      // Never send the redaction placeholder as a credential. Env-var secret
-      // injection at replay is PR 2 of #42; until then redacted headers are
-      // omitted rather than sent literally.
-      if (!['content-length', 'host', 'connection', 'accept-encoding'].includes(lowerKey) && value !== REDACTED) {
+    for (const [key, value] of Object.entries(stripRedactedHeadersForReplay(testCase.request.headers))) {
+      if (!['content-length', 'host', 'connection', 'accept-encoding'].includes(key.toLowerCase())) {
         cleanHeaders[key] = value;
       }
     }

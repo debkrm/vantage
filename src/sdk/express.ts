@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import axios from 'axios';
 import { loadConfig } from '../engine/config.js';
-import { sanitizeTestCase } from '../engine/redaction.js';
+import { sanitizeTestCase, sanitizePath, RedactionConfig } from '../engine/redaction.js';
 
 const VANTAGE_SERVER = 'http://127.0.0.1:6789';
 
@@ -10,7 +10,7 @@ const VANTAGE_SERVER = 'http://127.0.0.1:6789';
 // chronological replay for stateful flows (e.g. GET before POST).
 let recordQueue: Promise<unknown> = Promise.resolve();
 
-export const vantageMiddleware = (req: Request, res: Response, next: NextFunction) => {
+export const createVantageMiddleware = (redactionConfig?: RedactionConfig) => (req: Request, res: Response, next: NextFunction) => {
   if (process.env.VANTAGE_MODE !== 'record') {
     return next(); // If not in record mode, just pass through
   }
@@ -29,7 +29,7 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
     return next();
   }
   
-  console.log(`[Vantage SDK] Intercepting request: ${req.method} ${url}`);
+  console.log(`[Vantage SDK] Intercepting request: ${req.method} ${sanitizePath(url, redactionConfig ?? config.redaction)}`);
 
   // Intercept the response
   const originalSend = res.send;
@@ -73,7 +73,7 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
 
     // Redact secrets in the app process too, so they never travel to or
     // persist in the CLI. saveTestCase sanitizes again as the final boundary.
-    const testCase = sanitizeTestCase(rawTestCase as any, config.redaction);
+    const testCase = sanitizeTestCase(rawTestCase as any, redactionConfig ?? config.redaction);
 
     // Send to the Vantage CLI server, queued behind earlier recordings
     recordQueue = recordQueue
@@ -85,3 +85,5 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
 
   next();
 };
+
+export const vantageMiddleware = createVantageMiddleware();
