@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import yaml from 'yaml';
 import {
   REDACTED,
   sanitizeBody,
@@ -9,6 +10,7 @@ import {
   sanitizeQuery,
   sanitizeTestCase,
 } from '../src/engine/redaction.js';
+import { migrateRecordings, scanRecordings } from '../src/engine/doctor.js';
 import { saveTestCase } from '../src/engine/storage.js';
 import { mergeConfig } from '../src/engine/config.js';
 import { jestGenerator } from '../src/generators/jest.js';
@@ -125,6 +127,131 @@ describe('redaction defaults', () => {
   it('config defaults redaction on and honours explicit opt-out', () => {
     expect(mergeConfig({}).redaction?.enabled).toBe(true);
     expect(mergeConfig({ redaction: { enabled: false } }).redaction?.enabled).toBe(false);
+  });
+});
+
+describe('credential-shaped body values', () => {
+  const BEARER = `Bearer ${SECRET}`;
+  const BASIC = `Basic ${Buffer.from(`deb:${SECRET}`).toString('base64')}`;
+
+  it('redacts Bearer and Basic values under any field name', () => {
+    const body = sanitizeBody({
+      auth: BEARER,
+      authorization: BASIC,
+      debug: BASIC,
+      echo: { headers: [BEARER, 'text/html'], note: `bearer ${SECRET}` },
+    });
+    expect(body).toEqual({
+      auth: REDACTED,
+      authorization: REDACTED,
+      debug: REDACTED,
+      echo: { headers: [REDACTED, 'text/html'], note: REDACTED },
+    });
+  });
+
+  it('redacts them in JSON strings, form bodies and a bare string body', () => {
+    expect(sanitizeBody(JSON.stringify({ debug: BEARER }))).toBe(JSON.stringify({ debug: REDACTED }));
+    const form = new URLSearchParams({ user: 'deb', debug: BEARER }).toString();
+    expect(sanitizeBody(form)).toBe(`user=deb&debug=${REDACTED}`);
+    expect(sanitizeBody(BEARER)).toBe(REDACTED);
+  });
+
+  it('redacts a raw token under auth and authorization, and recurses into objects', () => {
+    expect(
+      sanitizeBody({ auth: 'a1b2c3d4e5f6a7b8c9d0', authorization: { token: SECRET, type: 'jwt' } })
+    ).toEqual({ auth: REDACTED, authorization: { token: REDACTED, type: 'jwt' } });
+  });
+
+  it('keeps ordinary values', () => {
+    const body = {
+      auth: 'enabled',
+      authorization: 'required',
+      Auth: 'client_credentials',
+      mode: 'oauth2',
+      scheme: 'Bearer',
+      label: 'Bearer authentication',
+      title: 'Bearer Authentication',
+      plan: 'Basic Monthly',
+      tier: 'basic plan',
+      hint: `Send a Bearer token such as Bearer abc123 in the header`,
+      empty: '',
+      count: 3,
+      none: null,
+    };
+    expect(sanitizeBody(body)).toEqual(body);
+    expect(sanitizeBody('auth=enabled&plan=Basic+Monthly')).toBe('auth=enabled&plan=Basic+Monthly');
+  });
+
+  it('always redacts auth when it is configured as a body field', () => {
+    expect(sanitizeBody({ auth: 'enabled' }, { body_fields: ['auth'] }).auth).toBe(REDACTED);
+  });
+
+  it('is stable when run twice', () => {
+    const once = sanitizeBody({ auth: BEARER, debug: BASIC });
+    expect(sanitizeBody(once)).toEqual(once);
+  });
+
+  it('never reaches the YAML fixture or the embedded curl', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vantage-redaction-'));
+    try {
+      const id = saveTestCase(
+        dir,
+        {
+          request: { method: 'POST', path: '/echo', headers: {}, query: {}, body: { debug: BASIC } },
+          response: { status: 200, headers: {}, body: { auth: BEARER, mode: 'enabled' } },
+        } as any,
+        3000,
+        {}
+      );
+      const yaml = fs.readFileSync(path.join(dir, 'tests', `${id}.yaml`), 'utf8');
+      expect(yaml).not.toContain(SECRET);
+      expect(yaml).not.toContain(BASIC.slice('Basic '.length));
+      expect(yaml.split('curl:')[1]).toContain(REDACTED);
+      expect(yaml).toContain('mode: enabled');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('doctor on credential-shaped body values', () => {
+  it('flags legacy fixtures without printing values, --fix sanitizes them, rescan is clean', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vantage-doctor-'));
+    const testsDir = path.join(dir, 'test-set-0', 'tests');
+    const basic = Buffer.from(`deb:${SECRET}`).toString('base64');
+    const file = path.join(testsDir, 'get-echo-1.yaml');
+    const ordinary = path.join(testsDir, 'get-ok-1.yaml');
+    const fixture = (body: unknown) =>
+      yaml.stringify({
+        id: 'get-echo-1',
+        metadata: { app_port: 3000 },
+        request: { method: 'GET', path: '/echo', headers: {}, query: {}, body: {} },
+        response: { status: 200, headers: {}, body },
+        curl: '',
+      });
+    try {
+      fs.mkdirSync(testsDir, { recursive: true });
+      fs.writeFileSync(
+        file,
+        fixture({ auth: `Bearer ${SECRET}`, debug: `Basic ${basic}`, seen: [`Bearer ${SECRET}`] })
+      );
+      fs.writeFileSync(ordinary, fixture({ auth: 'enabled', authorization: 'required' }));
+
+      const findings = scanRecordings(dir);
+      expect(findings).toEqual([
+        { file, field: 'response.body.auth', kind: 'body' },
+        { file, field: 'response.body.debug', kind: 'body' },
+        { file, field: 'response.body.seen.0', kind: 'body' },
+      ]);
+
+      expect(migrateRecordings(dir)).toEqual([file]);
+      const fixed = fs.readFileSync(file, 'utf8');
+      expect(fixed).not.toContain(SECRET);
+      expect(fixed).not.toContain(basic);
+      expect(scanRecordings(dir)).toEqual([]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

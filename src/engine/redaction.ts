@@ -90,6 +90,13 @@ const DEFAULT_REDACTED_BODY_FIELDS = new Set([
 ]);
 
 /**
+ * Body fields that hold a credential in some APIs and a plain setting in
+ * others (`auth: "enabled"`, `authorization: "required"`), so they are
+ * redacted only when the value looks like a credential or an opaque token.
+ */
+const AMBIGUOUS_BODY_FIELDS = new Set(['auth', 'authorization']);
+
+/**
  * Cookie names treated as credentials. Cookie-name matching is heuristic:
  * a custom session cookie name (e.g. `myapp_login`) will not be caught
  * unless added via `redaction.cookies`. Ordinary preference cookies are
@@ -132,6 +139,50 @@ function normalizedSet(names: Iterable<string>): Set<string> {
 const BODY_FIELDS_NORMALIZED = normalizedSet(DEFAULT_REDACTED_BODY_FIELDS);
 const QUERY_PARAMS_NORMALIZED = normalizedSet(DEFAULT_REDACTED_QUERY_PARAMS);
 
+/** `Basic` credentials are base64 of `user:password`; "Basic plan" is not. */
+function isBasicCredential(encoded: string): boolean {
+  return (
+    /^[A-Za-z0-9+/]+={0,2}$/.test(encoded) &&
+    Buffer.from(encoded, 'base64').toString('latin1').includes(':')
+  );
+}
+
+/**
+ * True when the whole string is an HTTP credential, whatever field holds it:
+ * `Bearer <token>` or `Basic <base64 of user:password>`. Text that only
+ * mentions the scheme ("Bearer authentication", "use a Bearer token") is not.
+ */
+export function isCredentialValue(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const match = /^(bearer|basic)\s+(\S+)$/i.exec(value.trim());
+  if (!match) return false;
+  const [, scheme, credential] = match;
+  if (credential === REDACTED) return false;
+  if (scheme.toLowerCase() === 'basic') return isBasicCredential(credential);
+  // A short letters-only word is prose; anything else token-like is a secret.
+  return (
+    /^[A-Za-z0-9\-._~+/]{6,}=*$/.test(credential) &&
+    !/^([a-z]{1,19}|[A-Z][a-z]{1,18})$/.test(credential)
+  );
+}
+
+/** A long value without spaces that mixes in digits, e.g. a raw API token. */
+function isOpaqueToken(value: unknown): boolean {
+  return typeof value === 'string' && /^(?=.*\d)\S{16,}$/.test(value.trim());
+}
+
+/** Should this body entry be replaced, going by its name and its value? */
+function isSecretBodyEntry(name: string, value: unknown, fields: Set<string>): boolean {
+  const field = normalizeField(name);
+  if (fields.has(field)) return true;
+  if (isCredentialValue(value)) return true;
+  return AMBIGUOUS_BODY_FIELDS.has(field) && value !== REDACTED && isOpaqueToken(value);
+}
+
+function bodyFieldSet(config?: RedactionConfig): Set<string> {
+  return new Set([...BODY_FIELDS_NORMALIZED, ...normalizedSet(config?.body_fields || [])]);
+}
+
 export function isRedactionEnabled(config?: RedactionConfig): boolean {
   return config?.enabled !== false;
 }
@@ -141,11 +192,12 @@ export function isSensitiveHeaderName(name: string, config?: RedactionConfig): b
   return isSensitiveHeader(name, extra);
 }
 
-export function isSensitiveBodyField(name: string, config?: RedactionConfig): boolean {
-  return (
-    BODY_FIELDS_NORMALIZED.has(normalizeField(name)) ||
-    normalizedSet(config?.body_fields || []).has(normalizeField(name))
-  );
+export function isSensitiveBodyField(
+  name: string,
+  value: unknown,
+  config?: RedactionConfig
+): boolean {
+  return isSecretBodyEntry(name, value, bodyFieldSet(config));
 }
 
 export function isSensitiveQueryParam(name: string, config?: RedactionConfig): boolean {
@@ -261,11 +313,11 @@ function sanitizeValue(value: any, fields: Set<string>): any {
     if (Buffer.isBuffer(value)) return value;
     const out: Record<string, any> = {};
     for (const [key, val] of Object.entries(value)) {
-      out[key] = fields.has(normalizeField(key)) ? REDACTED : sanitizeValue(val, fields);
+      out[key] = isSecretBodyEntry(key, val, fields) ? REDACTED : sanitizeValue(val, fields);
     }
     return out;
   }
-  return value;
+  return isCredentialValue(value) ? REDACTED : value;
 }
 
 /** True for `a=1&b=&c[]=2` style bodies (every segment is key=value). */
@@ -316,14 +368,12 @@ export function warnIfRedactionDisabled(
 /**
  * Sanitize a request/response body. Objects and arrays are walked recursively;
  * JSON and form-encoded strings are parsed, sanitized and re-serialized;
- * anything else is returned untouched.
+ * a string that is itself a credential is replaced; anything else is
+ * returned untouched.
  */
 export function sanitizeBody(body: any, config?: RedactionConfig): any {
   if (body === null || body === undefined || !isRedactionEnabled(config)) return body;
-  const fields = new Set([
-    ...BODY_FIELDS_NORMALIZED,
-    ...normalizedSet(config?.body_fields || []),
-  ]);
+  const fields = bodyFieldSet(config);
 
   if (typeof body === 'string') {
     const trimmed = body.trim();
@@ -339,7 +389,7 @@ export function sanitizeBody(body: any, config?: RedactionConfig): any {
       let changed = false;
       const rebuilt = new URLSearchParams();
       for (const [key, val] of params.entries()) {
-        if (fields.has(normalizeField(key))) {
+        if (isSecretBodyEntry(key, val, fields)) {
           rebuilt.append(key, REDACTED);
           changed = true;
         } else {
@@ -348,7 +398,7 @@ export function sanitizeBody(body: any, config?: RedactionConfig): any {
       }
       return changed ? rebuilt.toString() : body;
     }
-    return body;
+    return isCredentialValue(body) ? REDACTED : body;
   }
 
   return sanitizeValue(body, fields);
