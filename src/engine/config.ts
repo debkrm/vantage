@@ -1,3 +1,6 @@
+import type { RedactionConfig } from './redaction.js';
+
+export type { RedactionConfig };
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
@@ -24,6 +27,7 @@ export interface VantageConfig {
   app_port?: number;
   record_port?: number;
   noise?: NoiseConfig;
+  redaction?: RedactionConfig;
   scripts?: {
     pre_test?: string;
     post_test?: string;
@@ -35,6 +39,9 @@ const DEFAULT_CONFIG: VantageConfig = {
   version: 1,
   app_port: 3000,
   record_port: 6789,
+  redaction: {
+    enabled: true,
+  },
   noise: {
     headers: ['Date', 'ETag', 'X-Request-Id', 'Content-Length', 'Access-Control-Allow-Origin', 'Vary'],
     body_fields: [],
@@ -47,6 +54,12 @@ export function mergeConfig(parsed: Partial<VantageConfig>): VantageConfig {
   return {
     ...DEFAULT_CONFIG,
     ...parsed,
+    redaction: {
+      enabled: parsed.redaction?.enabled ?? DEFAULT_CONFIG.redaction!.enabled,
+      headers: parsed.redaction?.headers,
+      body_fields: parsed.redaction?.body_fields,
+      query_params: parsed.redaction?.query_params,
+    },
     noise: {
       headers: parsed.noise?.headers ?? DEFAULT_CONFIG.noise!.headers,
       body_fields: parsed.noise?.body_fields ?? DEFAULT_CONFIG.noise!.body_fields,

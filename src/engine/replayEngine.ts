@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { TestCase } from './storage.js';
 import { NoiseConfig, filterNoise } from './noiseFilter.js';
+import { REDACTED, RedactionConfig, sanitizeResponseForComparison } from './redaction.js';
 import * as diff from 'diff';
 import { performance } from 'perf_hooks';
 
@@ -20,7 +21,8 @@ export interface TestResult {
 export async function runTest(
   testCase: TestCase,
   targetUrl: string,
-  noiseConfig: NoiseConfig
+  noiseConfig: NoiseConfig,
+  redactionConfig?: RedactionConfig
 ): Promise<TestResult> {
   const url = `${targetUrl}${testCase.request.path}`;
   const startTime = performance.now();
@@ -30,7 +32,10 @@ export async function runTest(
     const cleanHeaders: Record<string, string> = {};
     for (const [key, value] of Object.entries(testCase.request.headers || {})) {
       const lowerKey = key.toLowerCase();
-      if (!['content-length', 'host', 'connection', 'accept-encoding'].includes(lowerKey)) {
+      // Never send the redaction placeholder as a credential. Env-var secret
+      // injection at replay is PR 2 of #42; until then redacted headers are
+      // omitted rather than sent literally.
+      if (!['content-length', 'host', 'connection', 'accept-encoding'].includes(lowerKey) && value !== REDACTED) {
         cleanHeaders[key] = value;
       }
     }
@@ -51,6 +56,14 @@ export async function runTest(
 
     const timeTakenMs = Math.round(performance.now() - startTime);
 
+    // Compare like with like: the recorded response was sanitized before
+    // persistence, so sanitize the live one the same way. Otherwise a fresh
+    // token/cookie diffs against the placeholder on every run, and raw
+    // secrets would land in reports via the diff.
+    const actual = sanitizeResponseForComparison(
+      res.headers as Record<string, any>, res.data, redactionConfig
+    );
+
     // --- Status check ---
     const statusMatches = res.status === testCase.response.status;
 
@@ -61,7 +74,7 @@ export async function runTest(
 
     if (expectedBody !== null && expectedBody !== undefined) {
       const { filteredExpectedBody, filteredActualBody } = filterNoise(
-        expectedBody, res.data || {},
+        expectedBody, actual.body || {},
         {}, {}, // headers handled separately below
         noiseConfig
       );
@@ -71,7 +84,7 @@ export async function runTest(
 
     // --- Header diff (only compare headers present in the recorded YAML) ---
     const expectedHeaders = testCase.response.headers || {};
-    const actualHeaders = res.headers || {};
+    const actualHeaders = actual.headers || {};
     let headerDiffs: diff.Change[] = [];
     let hasHeaderDiff = false;
 

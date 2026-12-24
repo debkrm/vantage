@@ -67,7 +67,7 @@ export function startRecordServer(
         };
 
         if (!shouldIgnore(req.originalUrl)) {
-          const id = saveTestCase(testSetDir, { request: requestData, response: responseData }, proxyPort);
+          const id = saveTestCase(testSetDir, { request: requestData, response: responseData }, proxyPort, config.redaction);
           onRecord(id, req.originalUrl);
         }
 
@@ -88,7 +88,7 @@ export function startRecordServer(
       try {
         const { request, response } = req.body;
         if (!shouldIgnore(request.path)) {
-          const id = saveTestCase(testSetDir, { request, response }, appPort);
+          const id = saveTestCase(testSetDir, { request, response }, appPort, config.redaction);
           onRecord(id, request.path);
           res.status(200).json({ success: true, id });
         } else {

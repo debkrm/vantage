@@ -339,7 +339,7 @@ export const App = ({
 
           for (const tc of cases) {
             setLogs(prev => [...prev, `  Running: ${tc.id}`]);
-            const res = await runTest(tc, finalTargetUrl, noiseConfig);
+            const res = await runTest(tc, finalTargetUrl, noiseConfig, config.redaction);
             results.push(res);
           }
           setTestResults(results);

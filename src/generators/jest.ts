@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { TestCase } from '../engine/storage.js';
+import { sanitizeTestCase } from '../engine/redaction.js';
 import { isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
@@ -125,6 +126,8 @@ function appSpecifier(entry: string, outputDir: string): string {
 
 export const jestGenerator: TestGenerator = {
   generate(testCases: TestCase[], options: GeneratorOptions): GeneratedFile[] {
+    // Exports must never carry raw secrets, including from legacy recordings.
+    testCases = testCases.map(tc => sanitizeTestCase(tc));
     const appEntry = JSON.stringify(options.appEntry
       ? appSpecifier(options.appEntry, options.outputDir ?? '.')
       : '../../src/app');

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import axios from 'axios';
 import { loadConfig } from '../engine/config.js';
+import { sanitizeTestCase } from '../engine/redaction.js';
 
 const VANTAGE_SERVER = 'http://127.0.0.1:6789';
 
@@ -55,7 +56,7 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
       }
     } catch(e) {}
 
-    const testCase = {
+    const rawTestCase = {
       request: {
         method: req.method,
         path: req.originalUrl || req.url,
@@ -69,6 +70,10 @@ export const vantageMiddleware = (req: Request, res: Response, next: NextFunctio
         body: parsedBody,
       }
     };
+
+    // Redact secrets in the app process too, so they never travel to or
+    // persist in the CLI. saveTestCase sanitizes again as the final boundary.
+    const testCase = sanitizeTestCase(rawTestCase as any, config.redaction);
 
     // Send to the Vantage CLI server, queued behind earlier recordings
     recordQueue = recordQueue
