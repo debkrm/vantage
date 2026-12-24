@@ -70,4 +70,16 @@ describe('saveJUnitReport', () => {
     const file = saveJUnitReport(1, [result({})], reportsDir);
     expect(file).toContain(path.join('test-run-3', 'test-set-1-junit.xml'));
   });
+
+  it('escapes XML characters in testcase names (testId)', () => {
+    const file = saveJUnitReport(1, [
+      result({ testId: 'GET /search?q=a&b <tag> "quoted" \'apos\'' }),
+    ], reportsDir);
+    const xml = fs.readFileSync(file, 'utf8');
+    expect(xml).toContain(
+      '<testcase name="GET /search?q=a&amp;b &lt;tag&gt; &quot;quoted&quot; &apos;apos&apos;" classname="VantageReplay"'
+    );
+    expect(xml).not.toContain('q=a&b');
+    expect(xml).not.toContain('<tag>');
+  });
 });
