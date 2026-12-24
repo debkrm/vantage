@@ -141,7 +141,7 @@ scripts:
 
 ## Recording safety
 
-Recordings are redacted **by default before anything is saved**: authorization/cookie/API-key headers, `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
+Recordings are redacted **by default before anything is saved**: authorization/API-key headers, credential cookie values (`session`, `sid`, `auth`, `token`, ...; ordinary cookies like `theme`/`locale` are preserved so replay state does not change), sensitive `Set-Cookie` values, known secret and payment body fields, and sensitive query parameters are replaced with `__VANTAGE_REDACTED__` in YAML fixtures, generated curl, reports, and Jest/pytest exports, in both proxy and SDK modes. Add project-specific fields (additive, defaults stay on):
 
 ```yaml
 redaction:
@@ -149,6 +149,7 @@ redaction:
   headers: [x-custom-auth]
   body_fields: [otp]
   query_params: [session_ref]
+  cookies: [myapp_login]   # custom session-cookie names to redact
 ```
 
 Sanitized fixtures are meant to be committed so CI and teammates can replay them. Ignore only generated output:
@@ -158,7 +159,37 @@ Sanitized fixtures are meant to be committed so CI and teammates can replay them
 .vantage/tmp/
 ```
 
-Limits: redaction is heuristic. It covers known credential locations in structured JSON/form bodies, headers, cookies, and query strings; it cannot reliably find secrets inside opaque free-text, XML, or binary payloads, so review recordings before committing. Recordings made before redaction existed may already contain raw secrets — scan them and rotate any credential that was committed.
+Limits: redaction is heuristic. Cookie-name matching is name-based, so add custom session-cookie names via `redaction.cookies`. It covers known credential locations in structured JSON/form bodies, headers, cookies, query strings, and credential-like path segments (`/token/<value>`); it cannot reliably find secrets inside opaque free-text, XML, or binary payloads, so review recordings before committing.
+
+### Replaying authenticated recordings in CI
+
+Placeholders are restored at replay time from environment variables, in memory only — the fixture on disk never contains the secret. Map each placeholder path to an env var name in `.vantage/vantage.config.yaml`:
+
+```yaml
+replay:
+  secrets:
+    headers.authorization: VANTAGE_AUTH_TOKEN  # full header value, e.g. "Bearer ..."
+    headers.cookie.session: VANTAGE_SESSION    # a single cookie component
+    body.password: VANTAGE_PASSWORD            # nested paths work: body.user.token
+    query.api_key: VANTAGE_API_KEY
+```
+
+```bash
+VANTAGE_AUTH_TOKEN="Bearer $CI_TOKEN" vantage test --ci --target http://localhost:3000
+```
+
+If a mapped env var is missing, replay fails with `MISSING_REPLAY_SECRET` **before any request is sent**. Placeholders with no mapping are stripped, never sent literally. Limits: one env value per path, shared by every test case with a placeholder there; dynamic login flows (record a login, capture the issued token, reuse it later) are not supported — inject a token obtained outside Vantage.
+
+### Old recordings
+
+Recordings made before redaction existed may already contain raw secrets. Scan and migrate them:
+
+```bash
+vantage doctor --check-recordings          # reports file + field, never values; exits 1 if found or a fixture is malformed/unscanned
+vantage doctor --check-recordings --fix    # rewrites fixtures with placeholders
+```
+
+A clean doctor scan is not proof a fixture contains no credentials — it checks known credential locations heuristically. Sanitizing does not un-leak a secret: **if a real credential was ever committed or shared, rotate it.**
 
 ## CLI Reference
 
@@ -168,6 +199,7 @@ Limits: redaction is heuristic. It covers known credential locations in structur
 | `vantage test` | Replay a test set (`--target`, `--test-set`, `--delay`, `--ci`, `--watch`) |
 | `vantage list` | List recorded test sets |
 | `vantage export` | Eject to native tests (`--format jest\|pytest`, `--out`, `--app-entry`) |
+| `vantage doctor --check-recordings [--fix]` | Scan fixtures for raw secrets, optionally sanitize them |
 
 Full flags and examples: **[docs/cli-reference.md](docs/cli-reference.md)** · **[Docs site](https://vantagecli.vercel.app/docs)**
 

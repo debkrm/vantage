@@ -24,6 +24,7 @@ function printUsage() {
     vantage record  [--port 6789]                                Start recording
     vantage test    [--target http://localhost:3000] [--delay 5]  Replay tests
     vantage list                                                  List test sets
+    vantage doctor --check-recordings [--fix]                     Scan fixtures for raw secrets
     vantage export  [--format jest|pytest] [--app-entry ./src/app] [--test-set test-set-0] [--out ./tests/]
                                                                   Generate test code
 
@@ -40,6 +41,8 @@ function printUsage() {
     --out         Output directory for generated tests
     --command, -c Command to start target app automatically (e.g. "npm start")
     --proxy       Enable reverse proxy mode for non-Node backends (e.g. 5000)
+    --check-recordings  With doctor: scan .vantage fixtures for likely raw secrets (values never printed)
+    --fix         With doctor: rewrite flagged fixtures through the recording sanitizer
 
   Examples:
     vantage record -c "python main.py" --proxy 5000
@@ -58,6 +61,56 @@ if (command === '--version' || command === '-v') {
   const { name, version } = createRequire(import.meta.url)('../package.json');
   console.log(`${name} ${version}`);
   process.exit(0);
+}
+
+if (command === 'doctor') {
+  // Plain-text command, no Ink: scan fixtures for raw secrets left by
+  // pre-redaction recordings. Reports file + field only, never values.
+  const [{ scanRecordings, migrateRecordings }, { mergeConfig }, fs, path, yaml] =
+    await Promise.all([
+      import('./engine/doctor.js'),
+      import('./engine/config.js'),
+      import('fs'),
+      import('path'),
+      import('yaml'),
+    ]);
+  const vantageDir = path.join(process.cwd(), '.vantage');
+  const configPath = path.join(vantageDir, 'vantage.config.yaml');
+  const config = fs.existsSync(configPath)
+    ? mergeConfig(yaml.parse(fs.readFileSync(configPath, 'utf8')) || {})
+    : mergeConfig({});
+  const fix = args.includes('--fix');
+  if (fix) {
+    const migrated = migrateRecordings(vantageDir, config.redaction);
+    for (const file of migrated) {
+      console.log(`Sanitized: ${path.relative(process.cwd(), file)}`);
+    }
+    console.log(
+      migrated.length > 0
+        ? 'Fixtures rewritten with placeholders. Sanitizing does not un-leak a secret: ' +
+          'if any of these credentials were ever committed or shared, rotate them.'
+        : 'No fixtures needed sanitizing.'
+    );
+  }
+  const findings = scanRecordings(vantageDir, config.redaction);
+  if (findings.length === 0) {
+    console.log('No likely raw secrets found in .vantage fixtures.');
+    console.log(
+      'Note: this is a heuristic scan of known credential locations. ' +
+      'A clean scan is not proof that a fixture contains no credentials — ' +
+      'review recordings before committing them.'
+    );
+    process.exit(0);
+  }
+  console.error(`Found ${findings.length} likely raw secret(s) / unscanned fixture(s) in recordings (values not shown):`);
+  for (const f of findings) {
+    console.error(`  ${path.relative(process.cwd(), f.file)}  ${f.field}`);
+  }
+  console.error(
+    'Run `vantage doctor --check-recordings --fix` to rewrite fixtures with placeholders. ' +
+    'If any credential was committed or shared, rotate it — sanitizing does not un-leak it.'
+  );
+  process.exit(1);
 }
 
 const validCommands = ['record', 'test', 'list', 'export'];
