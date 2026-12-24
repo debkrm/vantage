@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
+import { sanitizeTestCase, RedactionConfig } from './redaction.js';
+import { loadConfig } from './config.js';
 
 const VANTAGE_DIR = path.join(process.cwd(), '.vantage');
 
@@ -133,9 +135,14 @@ function getNextCounter(testsDir: string, method: string, slug: string): number 
  */
 export function saveTestCase(
   testSetDir: string,
-  testCase: { request: TestCase['request']; response: TestCase['response'] },
-  appPort: number | null = null
+  rawTestCase: { request: TestCase['request']; response: TestCase['response'] },
+  appPort: number | null = null,
+  redactionConfig?: RedactionConfig
 ): string {
+  // Central persistence boundary: secrets are redacted before anything is
+  // written, whichever recording mode produced the pair. The generated curl
+  // is built from the sanitized request for the same reason.
+  const testCase = sanitizeTestCase(rawTestCase, redactionConfig ?? loadConfig().redaction);
   const testsDir = path.join(testSetDir, 'tests');
   if (!fs.existsSync(testsDir)) {
     fs.mkdirSync(testsDir, { recursive: true });
