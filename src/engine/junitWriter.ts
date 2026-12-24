@@ -13,7 +13,7 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
 
   for (const r of results) {
     const timeSec = (r.timeTakenMs / 1000).toFixed(3);
-    xml += `  <testcase name="${r.testId}" classname="VantageReplay" time="${timeSec}">\n`;
+    xml += `  <testcase name="${escapeXml(r.testId)}" classname="VantageReplay" time="${timeSec}">\n`;
 
     if (!r.passed) {
       let failureMessage = `Failure: ${r.failureCategory}`;
@@ -38,9 +38,8 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
         }
       }
 
-      // Escape XML characters
-      const escapedMessage = failureMessage.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const escapedDiff = diffDetails.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const escapedMessage = escapeXml(failureMessage);
+      const escapedDiff = escapeXml(diffDetails);
 
       xml += `    <failure message="${escapedMessage}">${escapedDiff}</failure>\n`;
     }
@@ -55,6 +54,16 @@ export function saveJUnitReport(testSetIndex: number, results: TestResult[], rep
   const filePath = path.join(runDir, `test-set-${testSetIndex}-junit.xml`);
   fs.writeFileSync(filePath, xml, 'utf8');
   return filePath;
+}
+
+// Escape XML special characters for attribute values and text content.
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
 function getLatestRunIndex(reportsDir: string): number {
