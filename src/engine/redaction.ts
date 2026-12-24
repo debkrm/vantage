@@ -567,6 +567,26 @@ export function sanitizeTestCase<T extends RecordedPair>(testCase: T, config?: R
   };
 }
 
+/** Names of the fields in a sanitized body whose value is the placeholder. */
+export function redactedFieldNames(body: any): string[] {
+  const names = new Set<string>();
+  const walk = (value: any): void => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, val] of Object.entries(value)) {
+      if (val === REDACTED && !Array.isArray(value)) names.add(key);
+      else walk(val);
+    }
+  };
+  walk(body);
+  return [...names];
+}
+
+/** True when a sanitized body holds the placeholder as a value at any depth. */
+export function hasRedactedValue(body: any): boolean {
+  if (body === REDACTED) return true;
+  return !!body && typeof body === 'object' && Object.values(body).some(hasRedactedValue);
+}
+
 /**
  * Sanitize an actual replay response the same way the recorded one was
  * sanitized, so a fresh token in the live response does not diff against the
