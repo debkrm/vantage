@@ -6,6 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- FastAPI sample in `examples/fastapi/` proving language-agnostic
+  record/replay/export with committed sanitized fixtures.
+
 ### Fixed
 
 - Body values shaped like a credential (`Bearer <token>`, `Basic <base64>`)

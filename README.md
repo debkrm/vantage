@@ -92,6 +92,8 @@ Send requests (Postman, curl, your frontend) to **`http://localhost:6789`**. Eve
 
 > Python, Go, or another stack? Same command, just swap the start command:
 > `vantage record -c "python main.py" --proxy 5000`
+>
+> Working FastAPI example with committed fixtures and a pytest export: [examples/fastapi](examples/fastapi/)
 
 ### 3. Replay tests
 
