@@ -1,0 +1,36 @@
+id: post-tasks-1
+metadata:
+  created_at: 2026-12-26T04:09:32.453Z
+  app_port: 8000
+  vantage_version: 1.0.0
+request:
+  method: POST
+  path: /tasks
+  headers:
+    host: localhost:6789
+    user-agent: curl/8.5.0
+    accept: "*/*"
+    content-type: application/json
+    content-length: "28"
+  query: {}
+  body:
+    title: record this flow
+response:
+  status: 201
+  headers:
+    date: Sat, 26 Dec 2026 04:09:31 GMT
+    server: uvicorn
+    content-length: "103"
+    content-type: application/json
+  body:
+    id: task-1
+    title: record this flow
+    done: false
+    created_at: 2026-12-26T04:09:32.451440+00:00
+curl: |-
+  curl --request POST \
+    --url http://localhost:8000/tasks \
+    --header 'user-agent: curl/8.5.0' \
+    --header 'accept: */*' \
+    --header 'content-type: application/json' \
+    --data '{"title":"record this flow"}'

@@ -1,0 +1,30 @@
+version: 1
+app_port: 8000
+record_port: 6789
+redaction:
+  enabled: true
+noise:
+  headers:
+    - Date
+    - ETag
+    - X-Request-Id
+    - Content-Length
+    - Access-Control-Allow-Origin
+    - Vary
+  body_fields:
+    - created_at
+  smart_masking: true
+  ignore_paths:
+    - /_next/
+    - /__vite_ping
+    - .ico
+    - .css
+    - .js
+    - .png
+    - .jpg
+    - .jpeg
+    - .svg
+    - .woff2
+replay:
+  secrets:
+    headers.authorization: VANTAGE_AUTH_TOKEN

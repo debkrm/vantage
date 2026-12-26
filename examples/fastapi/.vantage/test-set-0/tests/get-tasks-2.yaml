@@ -1,0 +1,32 @@
+id: get-tasks-2
+metadata:
+  created_at: 2026-12-26T04:09:32.552Z
+  app_port: 8000
+  vantage_version: 1.0.0
+request:
+  method: GET
+  path: /tasks
+  headers:
+    host: localhost:6789
+    user-agent: curl/8.5.0
+    accept: "*/*"
+  query: {}
+response:
+  status: 200
+  headers:
+    date: Sat, 26 Dec 2026 04:09:31 GMT
+    server: uvicorn
+    content-length: "124"
+    content-type: application/json
+  body:
+    tasks:
+      - id: task-1
+        title: record this flow
+        done: true
+        created_at: 2026-12-26T04:09:32.451440+00:00
+    count: 1
+curl: |-
+  curl --request GET \
+    --url http://localhost:8000/tasks \
+    --header 'user-agent: curl/8.5.0' \
+    --header 'accept: */*'
