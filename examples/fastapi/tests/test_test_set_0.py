@@ -16,6 +16,8 @@ ANY_LIST = _AnyType(list)
 ANY_DICT = _AnyType(dict)
 
 BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:8000")
+# VANTAGE_AUTH_TOKEN must be set (e.g. "Bearer demo-secret-token" for this sample);
+# no fallback on purpose, so a real token is never hard-coded in tests.
 
 def test_get_health_1():
     """GET /health — recorded by Vantage"""
@@ -80,7 +82,7 @@ def test_patch_tasks_task_1_1():
         f"{BASE_URL}/tasks/task-1",
         headers={
     "accept": "*/*",
-    "authorization": os.environ.get("VANTAGE_AUTH_TOKEN", "Bearer demo-secret-token")
+    "authorization": os.environ["VANTAGE_AUTH_TOKEN"]
 },
     )
 
