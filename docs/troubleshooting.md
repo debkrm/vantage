@@ -56,9 +56,9 @@ vantage test -c "npm run dev" --delay 10 --target http://127.0.0.1:3001
 
 ## Empty or missing test set
 
-**Symptom:** `No test sets found. Run "vantage record" first.` or `Test set "test-set-3" not found.`
+**Symptom:** `No test sets found. Run "vantage record" first.`, `Test set "test-set-3" not found.` or `No test cases in test-set-1.` With `--ci`, `vantage test` prints it as an `[ERROR]` and exits with `1`.
 
-**Cause:** There is no recording in `.vantage/` yet, or `--test-set` names a set that has not been recorded.
+**Cause:** There is no recording in `.vantage/` yet, `--test-set` names a set that has not been recorded, or the newest set is empty because `vantage record` was stopped before the first request.
 
 **Fix:** Check what exists and record traffic first:
 

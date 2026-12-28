@@ -22,6 +22,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `test`, does not answer at the target after `--delay` (#54).
 - `vantage test --ci` exits with 1, not with "All Tests Passed", when the run
   ends before the first test, for example because `scripts.pre_test` failed.
+- `vantage test --ci` prints the reason and exits with 1 when there is nothing
+  to replay: the newest test set is empty, there is none, or `--test-set` names
+  one that does not exist. A missing replay secret is named too (#59).
 
 ## [1.1.0] - 2026-12-24
 

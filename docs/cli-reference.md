@@ -67,7 +67,7 @@ vantage test [options]
 
 - `--ci`
   **Default:** `false`
-  Headless mode for CI/CD pipelines (like GitHub Actions). Disables the interactive terminal UI, outputs a standard `junit.xml` report, and exits with a strict `1` status code if any tests fail.
+  Headless mode for CI/CD pipelines (like GitHub Actions). Disables the interactive terminal UI, outputs a standard `junit.xml` report, and exits with a strict `1` status code if any tests fail, or if there is no test to replay.
 
 - `--watch`
   **Default:** `false`

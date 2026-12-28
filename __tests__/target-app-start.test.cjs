@@ -125,6 +125,24 @@ test('test --ci fails when the run ends before the first test', async () => {
   expect(code).toBe(1);
 }, 20000);
 
+test.each([
+  ['the newest test set is empty', () => fs.mkdirSync(path.join(cwd, '.vantage', 'test-set-1', 'tests'), { recursive: true }), [], 'No test cases in test-set-1.'],
+  ['there is no test set', () => fs.rmSync(path.join(cwd, '.vantage'), { recursive: true }), [], 'No test sets found. Run "vantage record" first.'],
+  ['the test set does not exist', () => {}, ['--test-set', 'test-set-7'], 'Test set "test-set-7" not found.'],
+  ['a replay secret is missing', () => {
+    fs.writeFileSync(path.join(cwd, '.vantage', 'vantage.config.yaml'), 'replay: { secrets: { headers.authorization: VANTAGE_NO_SUCH_SECRET } }\n');
+    fs.writeFileSync(path.join(cwd, '.vantage', 'test-set-0', 'tests', 'get-health-1.yaml'), FIXTURE.replace('headers: {}', 'headers: { authorization: __VANTAGE_REDACTED__ }'));
+  }, [], 'VANTAGE_NO_SUCH_SECRET'],
+])('test --ci says why and fails when %s', async (_name, prepare, flags, reason) => {
+  prepare();
+  const { code, output } = await vantage(['test', '--ci', ...flags]);
+
+  expect(output).toContain('[ERROR]');
+  expect(output).toContain(reason);
+  expectFriendly(output);
+  expect(code).toBe(1);
+}, 20000);
+
 test('test names the URL and the command when the app never answers', async () => {
   const url = `http://127.0.0.1:${await freePort()}`;
   const command = `${node} -e "setTimeout(() => {}, 30000)"`;
