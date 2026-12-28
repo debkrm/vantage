@@ -34,6 +34,18 @@ record_port: 6790
 
 When replaying a non-default app port, pass `--target` explicitly: `vantage test --target http://127.0.0.1:3001`.
 
+## Target app does not start
+
+**Symptom:** `vantage record -c` or `vantage test -c` stops with `[ERROR] Target app exited with code 1 before becoming ready: "npm run dev"`, or `vantage test -c` stops with `[ERROR] Target app did not become ready at http://localhost:3000 within 3s: "npm run dev"`.
+
+**Cause:** The start command failed (its own error stands above the message), another process holds the app port, or the app needs longer than `--delay` or listens at another address than `--target`.
+
+**Fix:** Run the command alone to see it work, stop the other process, or give the app more time and the right address:
+
+```bash
+vantage test -c "npm run dev" --delay 10 --target http://127.0.0.1:3001
+```
+
 ## Docker not running
 
 **Symptom:** Recording or replay fails to start containers with `[ERROR] Failed to start containers: ...` (Testcontainers cannot connect to the Docker daemon).

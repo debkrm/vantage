@@ -21,6 +21,7 @@ import fs from 'fs';
 import * as diff from 'diff';
 import { startContainers, stopContainers, ContainerState } from '../engine/containers.js';
 import { saveJUnitReport } from '../engine/junitWriter.js';
+import { exitWithError, isListening, startTargetApp, TargetAppError } from '../engine/targetApp.js';
 
 const LOGO_LINES = [
   " _    __            __                  ",
@@ -241,7 +242,9 @@ export const App = ({
         appCommand ? `Spawning target app: ${appCommand}` : `Waiting for traffic from your app (add vantageMiddleware and set VANTAGE_MODE=record)`,
       ]);
 
+      let recorded = false;
       const server = startRecordServer(recordPort, testSetDir, config.app_port || 3000, proxyPort, (id, reqPath) => {
+        recorded = true;
         setLogs(prev => [...prev, `[RECORDED] ${id}  ←  ${reqPath}`]);
       });
 
@@ -257,8 +260,20 @@ export const App = ({
           const extraEnv: Record<string, string> = {};
           for (const c of activeContainers) extraEnv[c.envVar] = c.connectionString;
           
-          if (appCommand) child = spawnApp(appCommand, 'record', extraEnv);
+          if (appCommand) {
+            const appUrl = `http://localhost:${proxyPort || config.app_port || 3000}`;
+            await startTargetApp(appCommand, appUrl, () => (child = spawnApp(appCommand, 'record', extraEnv)), async portWasTaken => {
+              // On a port that was taken before, an answer says nothing about this app.
+              while (!recorded && (portWasTaken || !(await isListening(appUrl)))) {
+                await new Promise(resolve => setTimeout(resolve, 250).unref());
+              }
+            });
+          }
         } catch (e: any) {
+          if (e instanceof TargetAppError) {
+            if (activeContainers.length > 0) await stopContainers(activeContainers);
+            exitWithError(e);
+          }
           setLogs(prev => [...prev, `[ERROR] Failed to start containers: ${e.message}`]);
         }
       };
@@ -324,6 +339,7 @@ export const App = ({
       const runAll = async () => {
         let activeContainers: ContainerState[] = [];
         let results: TestResult[] = [];
+        let fatal: Error | undefined;
         try {
           if (config.containers && config.containers.length > 0) {
             setLogs(prev => [...prev, `Starting ${config.containers!.length} ephemeral containers (may take a few seconds)...`]);
@@ -342,13 +358,15 @@ export const App = ({
             setLogs(prev => [...prev, `Waiting ${waitSeconds}s for app to start...`]);
           }
 
+          const wait = () => new Promise(resolve => setTimeout(resolve, waitSeconds * 1000));
           if (appCommand) {
-            child = spawnApp(appCommand, 'test', extraEnv);
             setIsRunningTests(true);
-          }
-
-          if (waitSeconds > 0) {
-            await new Promise(resolve => setTimeout(resolve, waitSeconds * 1000));
+            await startTargetApp(appCommand, finalTargetUrl, () => (child = spawnApp(appCommand, 'test', extraEnv)), wait);
+            if ((await isListening(finalTargetUrl)) === false) {
+              throw new TargetAppError(`Target app did not become ready at ${finalTargetUrl} within ${waitSeconds}s: "${appCommand}"\nGive it more time with --delay, or check --target.`);
+            }
+          } else if (waitSeconds > 0) {
+            await wait();
           }
 
           for (const tc of cases) {
@@ -360,7 +378,9 @@ export const App = ({
           const reportPath = saveTestReport(targetSet.index, results);
           setLogs(prev => [...prev, `Report saved to: ${path.relative(process.cwd(), reportPath)}`]);
         } catch (e: any) {
-          setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
+          // In watch mode the next change of a file may repair the app, so the session goes on.
+          if (ciMode || (e instanceof TargetAppError && !watchMode)) fatal = e;
+          else setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
         } finally {
           setIsRunningTests(false);
           if (child) killApp(child);
@@ -377,6 +397,7 @@ export const App = ({
             await stopContainers(activeContainers);
           }
 
+          if (fatal) exitWithError(fatal);
           if (ciMode) {
             const hasFailures = results.some(r => !r.passed);
             const reportDir = path.join(process.cwd(), '.vantage', 'reports');
