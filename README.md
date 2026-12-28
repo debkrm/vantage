@@ -53,7 +53,7 @@ Stateful APIs mutate data, which makes tests flaky. Vantage integrates with **Te
 
 ### 🎭 Smart response masking
 
-Timestamps, JWTs, UUIDs and other volatile fields are automatically ignored when diffing, so dynamic data does not produce false failures. Add your own rules in config when you need to.
+Timestamps, JWTs, UUIDs and other volatile fields are automatically ignored when diffing, so dynamic data does not produce false failures. Add your own rules in config when you need to. A Unix timestamp (seconds or milliseconds) is ignored only in a field named like one, such as `created_at` or `startTime`.
 
 ### 🚀 CI-native
 

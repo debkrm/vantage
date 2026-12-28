@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { TestCase } from '../engine/storage.js';
 import { REDACTED, hasRedactedValue, redactedFieldNames, sanitizeTestCase } from '../engine/redaction.js';
-import { isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
+import { isAutoMaskedEpoch, isAutoMaskedString, matchesNoiseField } from '../engine/noiseFilter.js';
 import { TestGenerator, GeneratedFile, GeneratorOptions } from './base.js';
 
 // Headers that are transport artifacts, not app behavior
@@ -67,6 +67,8 @@ function stringifyWithNoise(obj: any, noiseFields: Set<string>, smartMasking: bo
         o[key] = addPlaceholder(jestMatcherFor(val));
       } else if (typeof val === 'string' && smartMasking && isAutoMaskedString(val)) {
         o[key] = addPlaceholder('expect.any(String)');
+      } else if (smartMasking && isAutoMaskedEpoch(key, val)) {
+        o[key] = addPlaceholder('expect.any(Number)');
       } else if (val && typeof val === 'object') {
         walk(val, fieldPath);
       }
