@@ -124,7 +124,7 @@ if (!validCommands.includes(command)) {
 }
 
 const targetUrl = parseFlag('--target') || undefined;
-const recordPort = parseInt(parseFlag('--port') || '6789', 10);
+const recordPort = parseFlag('--port') ? parseInt(parseFlag('--port')!, 10) : undefined;
 const delay = parseInt(parseFlag('--delay') || '0', 10);
 const testSet = parseFlag('--test-set') || undefined;
 const exportFormat = parseFlag('--format') as 'jest' | 'pytest' | undefined;

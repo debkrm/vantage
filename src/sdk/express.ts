@@ -3,8 +3,6 @@ import axios from 'axios';
 import { loadConfig } from '../engine/config.js';
 import { sanitizeTestCase, sanitizePath, RedactionConfig } from '../engine/redaction.js';
 
-const VANTAGE_SERVER = 'http://127.0.0.1:6789';
-
 // Serialize record sends so cases reach the CLI in the order responses
 // finished. Fire-and-forget posts can overtake each other, which breaks
 // chronological replay for stateful flows (e.g. GET before POST).
@@ -17,6 +15,8 @@ export const createVantageMiddleware = (redactionConfig?: RedactionConfig) => (r
 
   // Load config dynamically per request to pick up changes, or we could load it once. Let's load once per request for now since dev mode restarts anyway.
   const config = loadConfig();
+  // `vantage record -c` names the port it listens on, which --port can change.
+  const recordPort = process.env.VANTAGE_RECORD_PORT || config.record_port || 6789;
   const ignorePaths = config.noise?.ignore_paths || [];
   const url = req.originalUrl || req.url;
 
@@ -77,7 +77,7 @@ export const createVantageMiddleware = (redactionConfig?: RedactionConfig) => (r
 
     // Send to the Vantage CLI server, queued behind earlier recordings
     recordQueue = recordQueue
-      .then(() => axios.post(`${VANTAGE_SERVER}/record`, testCase))
+      .then(() => axios.post(`http://127.0.0.1:${recordPort}/record`, testCase))
       .catch(() => {
         // Ignore errors if Vantage isn't running
       });
