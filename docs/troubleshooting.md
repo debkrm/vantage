@@ -1,0 +1,110 @@
+# Troubleshooting
+
+Common Vantage failure modes, with the symptom, cause, and fix for each. For all flags and defaults, see [docs/cli-reference.md](cli-reference.md).
+
+## Port already in use
+
+**Symptom:** Recording exits with `[ERROR] Port 6789 is already in use! A previous record session is still running. Please stop it or kill the process on port 6789 first.` Replay may fail to reach your app if the app port is taken by a different process.
+
+**Cause:** Another process is listening on the record port (default `6789`) or on your app port (default `3000`, from `app_port`).
+
+**Fix:** Find the process holding the port and stop it, or pick a different port:
+
+```bash
+# Windows
+netstat -ano | findstr :6789
+# macOS / Linux
+lsof -i :6789
+```
+
+```bash
+# Use a different record port
+vantage record --port 6790
+
+# Reverse-proxy to your app on another port
+vantage record --proxy 5000
+```
+
+Set `record_port` and `app_port` in `.vantage/vantage.config.yaml` to make the change permanent:
+
+```yaml
+app_port: 3001
+record_port: 6790
+```
+
+When replaying a non-default app port, pass `--target` explicitly: `vantage test --target http://127.0.0.1:3001`.
+
+## Docker not running
+
+**Symptom:** Recording or replay fails to start containers with `[ERROR] Failed to start containers: ...` (Testcontainers cannot connect to the Docker daemon).
+
+**Cause:** The config has a `containers:` section (PostgreSQL/MongoDB), and Testcontainers requires a running Docker daemon.
+
+**Fix:** Start Docker Desktop (or your Docker daemon) and retry the command. If your app does not need an ephemeral database, remove the `containers:` block from `.vantage/vantage.config.yaml` — configs without `containers:` do not need Docker at all. See [docs/cli-reference.md](cli-reference.md) for config details and [examples/fastapi/README.md](../examples/fastapi/README.md) for a config without containers.
+
+## Empty or missing test set
+
+**Symptom:** `No test sets found. Run "vantage record" first.` or `Test set "test-set-3" not found.`
+
+**Cause:** There is no recording in `.vantage/` yet, or `--test-set` names a set that has not been recorded.
+
+**Fix:** Check what exists and record traffic first:
+
+```bash
+vantage list
+vantage record -c "npm run dev" --proxy 3000
+```
+
+Fixtures live under `.vantage/test-set-*/tests/*.yaml` (for example `.vantage/test-set-0/`). If you are replaying a specific set, confirm its exact name with `vantage list` and pass `--test-set test-set-0`.
+
+## `MISSING_REPLAY_SECRET`
+
+**Symptom:** Replay stops with `MISSING_REPLAY_SECRET: cannot replay, required secret environment variable(s) not set: ... No request was sent.`
+
+**Cause:** A redacted placeholder (`__VANTAGE_REDACTED__`) in a fixture is mapped in `replay.secrets` to an environment variable that is unset or empty. Replay fails on purpose before sending any request.
+
+**Fix:** Set the mapped variable in your shell or CI, using a fake value for local testing:
+
+```yaml
+replay:
+  secrets:
+    headers.authorization: VANTAGE_AUTH_TOKEN
+    body.password: VANTAGE_PASSWORD
+```
+
+```bash
+VANTAGE_AUTH_TOKEN="Bearer demo-secret-token" vantage test --ci --target http://127.0.0.1:3000
+```
+
+See [Replay secret injection](cli-reference.md#replay-secret-injection) for supported placeholder paths and limits.
+
+## Requests to localhost going through a proxy
+
+**Symptom:** Local replay or exported tests fail with connection errors, time out, or hit an unexpected host even though the app is running locally.
+
+**Cause:** `HTTP_PROXY` / `http_proxy` is set in the environment, so HTTP clients route `localhost` requests through that proxy instead of `127.0.0.1`.
+
+**Fix:** Bypass the proxy for local addresses and prefer `127.0.0.1` over `localhost`:
+
+```bash
+export NO_PROXY=127.0.0.1,localhost
+export no_proxy=127.0.0.1,localhost
+vantage test --target http://127.0.0.1:3000
+```
+
+For exported pytest tests, set `NO_PROXY` before `pytest` (see [examples/fastapi/README.md](../examples/fastapi/README.md)).
+
+## Redacted values in fixtures
+
+**Symptom:** A recorded `.vantage/test-set-*/tests/*.yaml` fixture or generated curl contains `__VANTAGE_REDACTED__` where a token or password used to be.
+
+**Cause:** This is expected: Vantage redacts credentials by default before saving anything. On replay, mapped placeholders are restored from environment variables; unmapped placeholders are stripped and never sent literally.
+
+**Fix:** Nothing to fix for newly recorded fixtures — keep them redacted and commit them. To restore a placeholder during replay, add a `replay.secrets` mapping as shown above. To scan older recordings made before redaction existed (or with it disabled), run:
+
+```bash
+vantage doctor --check-recordings          # report file + field only, exits 1 on findings
+vantage doctor --check-recordings --fix    # rewrite flagged fixtures with placeholders
+```
+
+See [vantage doctor --check-recordings](cli-reference.md#vantage-doctor---check-recordings---fix) for what the heuristic scan covers. Sanitizing does not un-leak a secret: if a real credential was committed or shared, rotate it.

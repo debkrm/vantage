@@ -119,6 +119,9 @@ vantage export --format jest --out ./tests     # eject to jest
 
 Full guides, CLI reference and examples: **https://vantagecli.vercel.app/docs**
 
+- [CLI reference](docs/cli-reference.md) — all commands and flags
+- [Troubleshooting](docs/troubleshooting.md) — port conflicts, Docker, missing test sets, replay secrets, proxies and redacted fixtures
+
 ## Configuration
 
 Control redaction, noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:

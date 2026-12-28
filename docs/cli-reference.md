@@ -2,6 +2,8 @@
 
 Vantage provides a powerful, flexible CLI for recording, replaying, and exporting API tests. This document serves as a comprehensive reference for all available commands and flags.
 
+Running into a port conflict, Docker issue, missing test set, or `MISSING_REPLAY_SECRET`? See [docs/troubleshooting.md](troubleshooting.md).
+
 ---
 
 ## ⏺️ 1. Record Mode
