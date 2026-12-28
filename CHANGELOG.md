@@ -19,6 +19,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `.vantage/vantage.config.yaml` is checked when it is loaded: an unknown key, a
   wrong type or a missing `type` or `env_var` of a container stops the command
   with exit code 1 and a message that names each key (#53).
+- Smart masking covers epoch timestamps, in seconds or milliseconds, in fields
+  with a timestamp-like name such as `created_at` or `updatedAt`, in replay and
+  in exported tests (#23).
 
 ### Fixed
 
