@@ -71,6 +71,19 @@ export function isAutoMaskedString(value: string): boolean {
   return ISO_DATE_REGEX.test(value) || UUID_REGEX.test(value) || JWT_REGEX.test(value);
 }
 
+const TIMESTAMP_FIELD_REGEX = /(^|_)(created|updated|timestamp|time|date)(_|$)|_at$/i;
+
+/**
+ * Returns true for an epoch timestamp up to the year 2100, in seconds (10 digits) or milliseconds (13 digits),
+ * in a field with a timestamp-like name (`created_at` or `createdAt`). The name keeps prices, counts and ids compared.
+ */
+export function isAutoMaskedEpoch(key: string, value: unknown): boolean {
+  if (!Number.isInteger(value)) return false;
+  const n = value as number;
+  const inRange = (n >= 1e9 && n < 4_102_444_800) || (n >= 1e12 && n < 4_102_444_800_000);
+  return inRange && TIMESTAMP_FIELD_REGEX.test(key.replace(/([a-z0-9])([A-Z])/g, '$1_$2'));
+}
+
 /**
  * Matches a JSON body field against configured `noise.body_fields`, supporting
  * both bare field names (e.g. "ts") and dot-notation paths (e.g. "data.createdAt").
@@ -97,6 +110,8 @@ function autoMask(obj: any): void {
         } else if (JWT_REGEX.test(val)) {
           obj[key] = '<AUTO_MASKED_JWT>';
         }
+      } else if (isAutoMaskedEpoch(key, val)) {
+        obj[key] = '<AUTO_MASKED_EPOCH>';
       } else if (typeof val === 'object') {
         autoMask(val);
       }
