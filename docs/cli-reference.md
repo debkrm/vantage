@@ -17,6 +17,7 @@ vantage record [options]
 - `--port <number>`
   **Default:** `6789` (or `record_port` in `vantage.config.yaml`)
   The port that the Vantage proxy server will listen on. You should send your API requests (via Postman, curl, or frontend) to this port instead of your actual application port.
+  The Express SDK middleware sends to the same port when `-c` starts your app, and to `record_port` when you start it yourself. In that case, set `VANTAGE_RECORD_PORT` next to `VANTAGE_MODE=record` if you use `--port`.
 
 - `-c, --command <string>`
   **Default:** None.

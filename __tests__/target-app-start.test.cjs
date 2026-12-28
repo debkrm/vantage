@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const cli = path.join(__dirname, '..', 'src', 'cli.tsx');
 const node = JSON.stringify(process.execPath);
@@ -107,6 +108,31 @@ test('record goes on when the app stops after it was ready', async () => {
   expect((await recorded).output).not.toContain('Target app exited');
 }, 20000);
 
+test.each([
+  ['record_port of the config', false],
+  ['--port, over record_port', true],
+])('record listens on %s, and gets what the middleware of the app records', async (_name, withFlag) => {
+  const [port, other, appPort] = [await freePort(), await freePort(), await freePort()];
+  fs.writeFileSync(path.join(cwd, '.vantage', 'vantage.config.yaml'), `app_port: ${appPort}\nrecord_port: ${withFlag ? other : port}\n`);
+  const url = file => JSON.stringify(pathToFileURL(file).href);
+  const app = path.join(cwd, 'app.mjs');
+  fs.writeFileSync(app, `
+    import express from ${url(require.resolve('express'))};
+    import { vantageMiddleware } from ${url(path.join(__dirname, '..', 'src', 'sdk', 'express.ts'))};
+    express().use(vantageMiddleware).get('/hello', (req, res) => { res.json({ ok: true }); }).listen(${appPort});
+  `);
+  const command = `${node} --import ${url(require.resolve('tsx'))} ${JSON.stringify(app)}`;
+  const recorded = vantage(['record', '-c', command, ...(withFlag ? ['--port', String(port)] : [])]);
+  const status = url => fetch(url).then(res => res.status, () => undefined);
+
+  expect(await eventually(() => status(`http://127.0.0.1:${port}/`))).toBe(404);
+  expect(await eventually(() => status(`http://127.0.0.1:${appPort}/hello`))).toBe(200);
+  const testsDir = path.join(cwd, '.vantage', 'test-set-1', 'tests');
+  expect(await eventually(() => fs.existsSync(testsDir) && fs.readdirSync(testsDir)[0])).toBe('get-hello-1.yaml');
+  child.kill('SIGINT');
+  await recorded;
+}, 20000);
+
 test.each([['with --ci', ['--ci']], ['without --ci', []]])('test %s exits at once when the command exits before the app is ready', async (_name, flags) => {
   const command = `${node} -e "process.exit(3)"`;
   const { code, output } = await vantage(['test', ...flags, '-c', command, '--delay', '60', '--target', `http://127.0.0.1:${await freePort()}`]);
@@ -179,6 +205,15 @@ test('test accepts a command that starts the app in the background and exits wit
   expect(output).toContain('1 passed, 0 failed');
   expect(code).toBe(0);
 }, 20000);
+
+// Asks again until there is an answer, for 5 seconds.
+async function eventually(ask) {
+  for (let tries = 0; ; tries++) {
+    const answer = await ask();
+    if (answer || tries === 50) return answer;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
 
 // Sends requests through the record server until the app answers one.
 async function vantageReady(recordPort) {

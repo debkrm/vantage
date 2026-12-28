@@ -32,6 +32,8 @@ app_port: 3001
 record_port: 6790
 ```
 
+The Express SDK middleware follows `record_port`. If you use `--port` and start the app yourself, without `-c`, start it with `VANTAGE_RECORD_PORT=6790` too.
+
 When replaying a non-default app port, pass `--target` explicitly: `vantage test --target http://127.0.0.1:3001`.
 
 ## Invalid config

@@ -28,6 +28,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `vantage test --ci` prints the reason and exits with 1 when there is nothing
   to replay: the newest test set is empty, there is none, or `--test-set` names
   one that does not exist. A missing replay secret is named too (#59).
+- `vantage record` listens on `record_port` of the config when `--port` is not
+  given, and the Express middleware sends to the port in use, not always to
+  6789. `record -c` passes it to the app as `VANTAGE_RECORD_PORT` (#62).
 
 ## [1.1.0] - 2026-12-24
 
