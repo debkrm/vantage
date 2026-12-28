@@ -144,6 +144,20 @@ test.each([
   expect(code).toBe(1);
 }, 20000);
 
+test.each([
+  ['record', []],
+  ['test', ['--ci']],
+  ['doctor', ['--check-recordings']],
+])('%s %j stops at a config with a wrong key', async (command, flags) => {
+  fs.writeFileSync(path.join(cwd, '.vantage', 'vantage.config.yaml'), 'redaction: { body_field: [otp] }\n');
+  const { code, output } = await vantage([command, ...flags]);
+
+  expect(output).toContain('[ERROR] Invalid .vantage/vantage.config.yaml:\n  - redaction.body_field: unknown key');
+  expectFriendly(output);
+  expect(code).toBe(1);
+  expect(fs.readdirSync(path.join(cwd, '.vantage')).sort()).toEqual(['test-set-0', 'vantage.config.yaml']);
+}, 20000);
+
 test('test names the URL and the command when the app never answers', async () => {
   const url = `http://127.0.0.1:${await freePort()}`;
   const command = `${node} -e "setTimeout(() => {}, 30000)"`;

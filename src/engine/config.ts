@@ -5,6 +5,7 @@ export type { RedactionConfig, ReplayConfig };
 import fs from 'fs';
 import path from 'path';
 import yaml from 'yaml';
+import { ConfigError, validateConfig } from './configValidation.js';
 
 const VANTAGE_DIR = path.join(process.cwd(), '.vantage');
 const CONFIG_PATH = path.join(VANTAGE_DIR, 'vantage.config.yaml');
@@ -76,6 +77,21 @@ export function mergeConfig(parsed: Partial<VantageConfig>): VantageConfig {
 }
 
 /**
+ * Read the text of a config file. Throws a ConfigError that lists what is wrong with it.
+ * A file or a key with nothing in it counts as omitted, so the defaults fill it in.
+ */
+export function parseConfig(content: string): VantageConfig {
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(content) ?? {};
+  } catch (e: any) {
+    throw new ConfigError([e.message.trimEnd()]);
+  }
+  validateConfig(parsed);
+  return mergeConfig(Object.fromEntries(Object.entries(parsed).filter(([, value]) => value !== null)));
+}
+
+/**
  * Load the config file. Creates it with defaults if it doesn't exist.
  */
 export function loadConfig(): VantageConfig {
@@ -89,7 +105,5 @@ export function loadConfig(): VantageConfig {
     return { ...DEFAULT_CONFIG };
   }
 
-  const content = fs.readFileSync(CONFIG_PATH, 'utf8');
-  const parsed = yaml.parse(content) as Partial<VantageConfig>;
-  return mergeConfig(parsed);
+  return parseConfig(fs.readFileSync(CONFIG_PATH, 'utf8'));
 }
