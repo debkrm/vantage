@@ -288,9 +288,15 @@ export const App = ({
     }
 
     if (mode === 'test') {
+      // The replay cannot begin. With --ci nothing of the log is shown, so the reason goes to the console.
+      const cannotReplay = (reason: string) => {
+        if (ciMode) exitWithError(new Error(reason));
+        setLogs(prev => [...prev, reason]);
+      };
+
       const sets = listTestSets();
       if (sets.length === 0) {
-        setLogs(prev => [...prev, 'No test sets found. Run "vantage record" first.']);
+        cannotReplay('No test sets found. Run "vantage record" first.');
         return;
       }
 
@@ -300,7 +306,7 @@ export const App = ({
         const match = testSet.match(/^test-set-(\d+)$/);
         const found = match ? sets.find(s => s.index === parseInt(match[1], 10)) : undefined;
         if (!found) {
-          setLogs(prev => [...prev, `Test set "${testSet}" not found.`]);
+          cannotReplay(`Test set "${testSet}" not found.`);
           return;
         }
         targetSet = found;
@@ -310,7 +316,7 @@ export const App = ({
 
       const cases = loadTestCases(targetSet.dir);
       if (cases.length === 0) {
-        setLogs(prev => [...prev, `No test cases in test-set-${targetSet.index}.`]);
+        cannotReplay(`No test cases in test-set-${targetSet.index}.`);
         return;
       }
 
@@ -331,8 +337,8 @@ export const App = ({
       try {
         validateReplaySecrets(cases, config.replay);
       } catch (e: any) {
+        if (ciMode) exitWithError(e);
         setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
-        if (ciMode) process.exit(1);
         return;
       }
 
