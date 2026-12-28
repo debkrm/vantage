@@ -6,16 +6,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
 ### Added
 
 - FastAPI sample in `examples/fastapi/` proving language-agnostic
   record/replay/export with committed sanitized fixtures.
+- Troubleshooting guide in `docs/troubleshooting.md` (port conflicts,
+  Docker, empty test sets, missing replay secrets, proxy environment,
+  redacted fixtures), linked from the README and CLI reference (#56).
+- FastAPI tutorial linked from the README Quick Start.
 - `.vantage/vantage.config.yaml` is checked when it is loaded: an unknown key, a
   wrong type or a missing `type` or `env_var` of a container stops the command
   with exit code 1 and a message that names each key (#53).
 
 ### Fixed
 
+- Exported Jest and pytest tests now pass when the recorded response
+  contains redacted values: the live response is masked where the recording
+  holds `__VANTAGE_REDACTED__`, while the field must still be present (#48).
 - Body values shaped like a credential (`Bearer <token>`, `Basic <base64>`)
   are redacted under any field name, and so is a raw token under `auth` or
   `authorization`. `vantage doctor --check-recordings [--fix]` covers both.
@@ -136,5 +145,6 @@ First release with external contributions. Thanks to @Jiayze, @MikeiasYuri,
   record/replay loop.
 - Issue/PR templates, CODE_OF_CONDUCT, CONTRIBUTING guide.
 
+[1.2.0]: https://github.com/debkrm/vantage/releases/tag/v1.2.0
 [1.1.0]: https://github.com/debkrm/vantage/releases/tag/v1.1.0
 [1.0.3]: https://github.com/debkrm/vantage/releases/tag/v1.0.3
