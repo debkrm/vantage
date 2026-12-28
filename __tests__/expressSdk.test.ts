@@ -21,6 +21,7 @@ describe('vantageMiddleware', () => {
         jest.clearAllMocks();
 
         process.env.VANTAGE_MODE = 'record';
+        delete process.env.VANTAGE_RECORD_PORT;
 
         axios.post.mockResolvedValue({});
 
@@ -37,6 +38,7 @@ describe('vantageMiddleware', () => {
         } else {
             process.env.VANTAGE_MODE = originalMode;
         }
+        delete process.env.VANTAGE_RECORD_PORT;
     });
 
     function createApp() {
@@ -84,6 +86,19 @@ describe('vantageMiddleware', () => {
                 }),
             }),
         );
+    });
+
+    it.each([
+        ['record_port of the config', undefined, 'http://127.0.0.1:7123/record'],
+        ['VANTAGE_RECORD_PORT, over record_port', '7124', 'http://127.0.0.1:7124/record'],
+    ])('sends to %s', async (_name, port, url) => {
+        loadConfig.mockReturnValue({ record_port: 7123 });
+        if (port) process.env.VANTAGE_RECORD_PORT = port;
+
+        await request(createApp()).post('/items').send({ name: 'Book' });
+        await flushRecording();
+
+        expect(axios.post).toHaveBeenCalledWith(url, expect.anything());
     });
 
     it('preserves the original response status and body', async () => {

@@ -162,7 +162,7 @@ function TestrunSummary({ testSet, total, passed, failed, timeTakenMs }: any) {
 interface AppProps {
   mode: 'record' | 'test' | 'list' | 'export';
   targetUrl?: string;
-  recordPort: number;
+  recordPort?: number;
   delay: number;
   testSet?: string;
   exportFormat?: 'jest' | 'pytest';
@@ -235,20 +235,21 @@ export const App = ({
     if (mode === 'record') {
       const nextIndex = getNextTestSetIndex();
       const testSetDir = createTestSet(nextIndex);
+      const port = recordPort ?? config.record_port ?? 6789;
 
       setLogs(prev => [
         ...prev,
         ...(config.redaction?.enabled === false
           ? ['WARNING: Recording redaction is disabled (redaction.enabled: false). Recorded requests and responses may contain credentials.']
           : []),
-        `Config loaded (app_port: ${config.app_port}, record_port: ${recordPort})`,
+        `Config loaded (app_port: ${config.app_port}, record_port: ${port})`,
         `Created test-set-${nextIndex}`,
-        `Record server listening on port ${recordPort}...`,
+        `Record server listening on port ${port}...`,
         appCommand ? `Spawning target app: ${appCommand}` : `Waiting for traffic from your app (add vantageMiddleware and set VANTAGE_MODE=record)`,
       ]);
 
       let recorded = false;
-      const server = startRecordServer(recordPort, testSetDir, config.app_port || 3000, proxyPort, (id, reqPath) => {
+      const server = startRecordServer(port, testSetDir, config.app_port || 3000, proxyPort, (id, reqPath) => {
         recorded = true;
         setLogs(prev => [...prev, `[RECORDED] ${id}  ←  ${reqPath}`]);
       });
@@ -262,7 +263,7 @@ export const App = ({
             setLogs(prev => [...prev, `Starting ${config.containers!.length} ephemeral containers...`]);
             activeContainers = await startContainers(config.containers!);
           }
-          const extraEnv: Record<string, string> = {};
+          const extraEnv: Record<string, string> = { VANTAGE_RECORD_PORT: String(port) };
           for (const c of activeContainers) extraEnv[c.envVar] = c.connectionString;
           
           if (appCommand) {
