@@ -95,11 +95,12 @@ test('record names the port when the record port is in use', async () => {
 
 test('record goes on when the app stops after it was ready', async () => {
   const app = path.join(cwd, 'app.cjs');
-  fs.writeFileSync(app, `require('http').createServer((req, res) => { res.end('{}'); setTimeout(() => process.exit(5), 200); }).listen(+process.argv[2], () => console.log('app is up'));`);
+  fs.writeFileSync(app, `require('http').createServer((req, res) => { res.end('{}'); setTimeout(() => process.exit(5), 1500); }).listen(+process.argv[2], () => console.log('app is up'));`);
   const [recordPort, appPort] = [await freePort(), await freePort()];
   const recorded = vantage(['record', '-c', `${node} ${JSON.stringify(app)} ${appPort}`, '--port', String(recordPort), '--proxy', String(appPort)]);
   await vantageReady(recordPort);
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  // The app stops 1.5 s after its first answer: record looks for it every 250 ms, and has to find it before.
+  await new Promise(resolve => setTimeout(resolve, 2500));
 
   expect(child.exitCode).toBeNull();
   child.kill('SIGINT');
