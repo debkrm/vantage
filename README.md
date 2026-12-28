@@ -93,7 +93,7 @@ Send requests (Postman, curl, your frontend) to **`http://localhost:6789`**. Eve
 > Python, Go, or another stack? Same command, just swap the start command:
 > `vantage record -c "python main.py" --proxy 5000`
 >
-> Working FastAPI example with committed fixtures and a pytest export: [examples/fastapi](examples/fastapi/)
+> Working FastAPI example with committed fixtures and a pytest export: [examples/fastapi](examples/fastapi/) · Walkthrough: [Record your FastAPI app once, replay it as tests](https://dev.to/debkrm/record-your-fastapi-app-once-replay-it-as-tests-42ae)
 
 ### 3. Replay tests
 
@@ -224,7 +224,7 @@ Full flags and examples: **[docs/cli-reference.md](docs/cli-reference.md)** · *
 
 ## Contributing
 
-Issues and pull requests are welcome. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. If Vantage saves you from writing boilerplate tests, a ⭐ on the repo helps other developers find it.
+Issues and pull requests are welcome. Please read the [Code of Conduct](CODE_OF_CONDUCT.md) and [CONTRIBUTING.md](CONTRIBUTING.md) first. If Vantage is useful to you, consider starring the repository — it helps other developers discover the project.
 
 ## License
 
