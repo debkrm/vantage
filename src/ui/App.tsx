@@ -10,7 +10,7 @@ import {
   saveTestReport,
   TestCase,
 } from '../engine/storage.js';
-import { loadConfig } from '../engine/config.js';
+import { loadConfig, VantageConfig } from '../engine/config.js';
 import { runTest, TestResult } from '../engine/replayEngine.js';
 import { validateReplaySecrets } from '../engine/replaySecrets.js';
 import { NoiseConfig } from '../engine/noiseFilter.js';
@@ -225,7 +225,12 @@ export const App = ({
   const [testSets, setTestSets] = useState<{ index: number; dir: string; testCount: number }[]>([]);
 
   useEffect(() => {
-    const config = loadConfig();
+    let config: VantageConfig;
+    try {
+      config = loadConfig();
+    } catch (e: any) {
+      exitWithError(e);
+    }
 
     if (mode === 'record') {
       const nextIndex = getNextTestSetIndex();

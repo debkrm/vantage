@@ -10,6 +10,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - FastAPI sample in `examples/fastapi/` proving language-agnostic
   record/replay/export with committed sanitized fixtures.
+- `.vantage/vantage.config.yaml` is checked when it is loaded: an unknown key, a
+  wrong type or a missing `type` or `env_var` of a container stops the command
+  with exit code 1 and a message that names each key (#53).
 
 ### Fixed
 

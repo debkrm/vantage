@@ -34,6 +34,20 @@ record_port: 6790
 
 When replaying a non-default app port, pass `--target` explicitly: `vantage test --target http://127.0.0.1:3001`.
 
+## Invalid config
+
+**Symptom:** Any command stops with exit code `1` and a list of what is wrong in the config:
+
+```text
+[ERROR] Invalid .vantage/vantage.config.yaml:
+  - app_port: expected a number, got string
+  - noise.body_field: unknown key (known here: headers, body_fields, smart_masking, ignore_paths)
+```
+
+**Cause:** `.vantage/vantage.config.yaml` has a key that Vantage does not know, a value of the wrong type, or a container without `type` or `env_var`.
+
+**Fix:** Correct each key in the list. A number has no quotes (`app_port: 3000`), and a list needs brackets or dashes even for one value (`body_fields: [created_at]`). A section you leave out, or leave empty, keeps its defaults.
+
 ## Target app does not start
 
 **Symptom:** `vantage record -c` or `vantage test -c` stops with `[ERROR] Target app exited with code 1 before becoming ready: "npm run dev"`, or `vantage test -c` stops with `[ERROR] Target app did not become ready at http://localhost:3000 within 3s: "npm run dev"`.

@@ -66,19 +66,22 @@ if (command === '--version' || command === '-v') {
 if (command === 'doctor') {
   // Plain-text command, no Ink: scan fixtures for raw secrets left by
   // pre-redaction recordings. Reports file + field only, never values.
-  const [{ scanRecordings, migrateRecordings }, { mergeConfig }, fs, path, yaml] =
+  const [{ scanRecordings, migrateRecordings }, { mergeConfig, parseConfig }, { exitWithError }, fs, path] =
     await Promise.all([
       import('./engine/doctor.js'),
       import('./engine/config.js'),
+      import('./engine/targetApp.js'),
       import('fs'),
       import('path'),
-      import('yaml'),
     ]);
   const vantageDir = path.join(process.cwd(), '.vantage');
   const configPath = path.join(vantageDir, 'vantage.config.yaml');
-  const config = fs.existsSync(configPath)
-    ? mergeConfig(yaml.parse(fs.readFileSync(configPath, 'utf8')) || {})
-    : mergeConfig({});
+  let config = mergeConfig({});
+  try {
+    if (fs.existsSync(configPath)) config = parseConfig(fs.readFileSync(configPath, 'utf8'));
+  } catch (e: any) {
+    exitWithError(e);
+  }
   const fix = args.includes('--fix');
   if (fix) {
     const migrated = migrateRecordings(vantageDir, config.redaction);
