@@ -17,6 +17,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   are redacted under any field name, and so is a raw token under `auth` or
   `authorization`. `vantage doctor --check-recordings [--fix]` covers both.
   Ordinary values such as `auth: "enabled"` are kept (#46).
+- `record` and `test` stop with exit code 1 and a message with the command when
+  the app started by `-c` exits with an error before it is ready, or, in
+  `test`, does not answer at the target after `--delay` (#54).
+- `vantage test --ci` exits with 1, not with "All Tests Passed", when the run
+  ends before the first test, for example because `scripts.pre_test` failed.
 
 ## [1.1.0] - 2026-12-24
 

@@ -117,7 +117,7 @@ export function startRecordServer(
 
   server.on('error', (err: any) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`\n[ERROR] Port ${port} is already in use! A previous record session is still running. Please stop it or kill the process on port ${port} first.\n`);
+      console.error(`\n[ERROR] Port ${port} is already in use! A previous record session is still running. Please stop it or kill the process on port ${port} first${proxyPort ? ', or choose another port with --port' : ''}.\n`);
       process.exit(1);
     } else {
       console.error('Record server error:', err);

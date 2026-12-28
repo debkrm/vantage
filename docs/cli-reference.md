@@ -21,6 +21,7 @@ vantage record [options]
 - `-c, --command <string>`
   **Default:** None.
   A terminal command to automatically spawn your target application before recording starts. Vantage will inject the dynamic Testcontainer database URLs into the environment variables of this process.
+  If the command exits with an error before the app is ready, Vantage prints the command and its exit code and exits with `1`.
 
 - `--proxy <number>`
   **Default:** None.
@@ -58,6 +59,7 @@ vantage test [options]
 - `-c, --command <string>`
   **Default:** None.
   A terminal command to automatically spawn your target application before the tests run. Vantage will inject the dynamic Testcontainer database URLs into the environment variables of this process.
+  If the command exits with an error during `--delay`, or nothing answers at `--target` after it, Vantage prints the reason and exits with `1` without running a test.
   
 - `--delay <seconds>`
   **Default:** `3` (if `--command` is used), otherwise `0`.
