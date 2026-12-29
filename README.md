@@ -30,7 +30,7 @@
 **Vantage** is a zero-code API testing tool that auto-generates end-to-end tests by intercepting your HTTP traffic. It runs as a transparent reverse proxy in front of your app, so it is **completely language-agnostic** — Node.js, Python, Go, Java, Ruby, anything that speaks HTTP. No SDK, no boilerplate, no hand-written assertions.
 
 <p align="center">
-  <img src=".github/assets/demo-v2.gif" alt="Vantage record and replay demo" width="820" />
+  <img src=".github/assets/demo-v3.gif" alt="Vantage record and replay demo" width="820" />
 </p>
 
 ## Key Highlights
