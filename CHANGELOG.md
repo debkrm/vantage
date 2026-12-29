@@ -9,7 +9,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - CLI interface polish: clearer record/replay state banners, captured-request
-  count, keyboard hints, and a color-coded replay summary. No behavior change.
+  count, keyboard hints, and explicit replay states (running / passed /
+  failed / unable to run) with a color-coded summary. No behavior change.
 
 ### Fixed
 

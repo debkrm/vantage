@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Box, Text } from 'ink';
 import { spawn, execSync, ChildProcess } from 'child_process';
 import { startRecordServer } from '../engine/recordServer.js';
@@ -23,6 +23,7 @@ import { startContainers, stopContainers, ContainerState } from '../engine/conta
 import { saveJUnitReport } from '../engine/junitWriter.js';
 import { exitWithError, isListening, startTargetApp, TargetAppError } from '../engine/targetApp.js';
 import { VANTAGE_VERSION } from '../version.js';
+import { replayBanner, replayOutcomeState, ReplayState } from './replayState.js';
 
 const LOGO_LINES = [
   " _    __            __                  ",
@@ -244,6 +245,9 @@ export const App = ({
   const [logs, setLogs] = useState<string[]>([]);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [isRunningTests, setIsRunningTests] = useState(false);
+  const [replayState, setReplayState] = useState<ReplayState>('running');
+  const [unableReason, setUnableReason] = useState<string | undefined>(undefined);
+  const runningRef = useRef(false);
   const [testSets, setTestSets] = useState<{ index: number; dir: string; testCount: number }[]>([]);
 
   useEffect(() => {
@@ -319,7 +323,9 @@ export const App = ({
       // The replay cannot begin. With --ci nothing of the log is shown, so the reason goes to the console.
       const cannotReplay = (reason: string) => {
         if (ciMode) exitWithError(new Error(reason));
-        setLogs(prev => [...prev, reason]);
+        setReplayState('unable');
+        setUnableReason(reason);
+        setLogs(prev => [...prev, `[ERROR] ${reason}`]);
       };
 
       const sets = listTestSets();
@@ -366,11 +372,18 @@ export const App = ({
         validateReplaySecrets(cases, config.replay);
       } catch (e: any) {
         if (ciMode) exitWithError(e);
+        setReplayState('unable');
+        setUnableReason(e.message);
         setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
         return;
       }
 
       const runAll = async () => {
+        runningRef.current = true;
+        setIsRunningTests(true);
+        setReplayState('running');
+        setUnableReason(undefined);
+        setTestResults([]);
         let activeContainers: ContainerState[] = [];
         let results: TestResult[] = [];
         let fatal: Error | undefined;
@@ -409,13 +422,20 @@ export const App = ({
             results.push(res);
           }
           setTestResults(results);
+          setReplayState(replayOutcomeState(
+            results.filter(r => r.passed).length,
+            results.filter(r => !r.passed).length,
+          ));
           const reportPath = saveTestReport(targetSet.index, results);
           setLogs(prev => [...prev, `Report saved to: ${path.relative(process.cwd(), reportPath)}`]);
         } catch (e: any) {
+          setReplayState('unable');
+          setUnableReason(e.message);
           // In watch mode the next change of a file may repair the app, so the session goes on.
           if (ciMode || (e instanceof TargetAppError && !watchMode)) fatal = e;
           else setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
         } finally {
+          runningRef.current = false;
           setIsRunningTests(false);
           if (child) killApp(child);
           if (config.scripts?.post_test) {
@@ -462,7 +482,7 @@ export const App = ({
           }
           clearTimeout(debounceTimer);
           debounceTimer = setTimeout(() => {
-            if (isRunningTests) return;
+            if (runningRef.current) return;
             setLogs(prev => [...prev, `\n[WATCH] File changed: ${filename}, restarting...`]);
             runAll();
           }, 500);
@@ -587,13 +607,18 @@ export const App = ({
       {/* ── TEST MODE ── */}
       {mode === 'test' && (
         <Box flexDirection="column">
-          <ModeBanner
-            icon="▶"
-            title={watchMode ? 'REPLAY · WATCHING' : isRunningTests ? 'REPLAYING' : testResults.length > 0 ? 'REPLAY COMPLETE' : 'REPLAY'}
-            subtitle={testResults.length > 0 ? `${passed} passed · ${failed} failed` : 'recorded traffic against your app'}
-            hint={watchMode ? 'Save a file to re-run  ·  press q to quit' : 'Press q to quit'}
-            color={failed > 0 ? 'red' : 'green'}
-          />
+          {(() => {
+            const banner = replayBanner({ state: replayState, passed, failed, watchMode, unableReason });
+            return (
+              <ModeBanner
+                icon={banner.icon}
+                title={banner.title}
+                subtitle={banner.subtitle}
+                hint={watchMode ? 'Save a file to re-run  ·  press q to quit' : 'Press q to quit'}
+                color={banner.color}
+              />
+            );
+          })()}
 
           <Box flexDirection="column" marginTop={1}>
             {logs.map((log, i) => (
