@@ -51,8 +51,27 @@ function Header() {
         ))}
       </Box>
       <Box marginTop={1} marginLeft={1}>
-        <Text color="#007FFF" dimColor>version: {VANTAGE_VERSION}</Text>
+        <Text color="#007FFF" dimColor>v{VANTAGE_VERSION}</Text>
+        <Text dimColor>  ·  record real traffic, replay it as tests</Text>
       </Box>
+    </Box>
+  );
+}
+
+function ModeBanner({ icon, title, subtitle, hint, color }: {
+  icon: string;
+  title: string;
+  subtitle: string;
+  hint: string;
+  color: string;
+}) {
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginBottom={1}>
+      <Box>
+        <Text color={color} bold>{icon} {title}</Text>
+        <Text dimColor>  {subtitle}</Text>
+      </Box>
+      <Text dimColor>{hint}</Text>
     </Box>
   );
 }
@@ -147,15 +166,17 @@ function FailureTable({ res }: { res: TestResult }) {
 }
 
 function TestrunSummary({ testSet, total, passed, failed, timeTakenMs }: any) {
+  const allPassed = failed === 0;
+  const color = allPassed ? 'green' : 'red';
   return (
-    <Box flexDirection="column" marginTop={1} marginBottom={1}>
-      <Text dimColor>{` <=========================================>`}</Text>
-      <Text bold>  TESTRUN SUMMARY. For test-set: "{testSet}"</Text>
-      <Text>        Total tests:        {total}</Text>
-      <Text>        Total test passed:  <Text color={passed > 0 ? "green" : "white"}>{passed}</Text></Text>
-      <Text>        Total test failed:  <Text color={failed > 0 ? "red" : "white"}>{failed}</Text></Text>
-      <Text>        Time Taken:         "{(timeTakenMs / 1000).toFixed(2)} s"</Text>
-      <Text dimColor>{` <=========================================>`}</Text>
+    <Box flexDirection="column" alignSelf="flex-start" borderStyle="round" borderColor={color} paddingX={1} marginTop={1} marginBottom={1}>
+      <Text color={color} bold>{allPassed ? '✓ ALL TESTS PASSED' : '✗ TESTS FAILED'}<Text dimColor>  ·  test-set: {testSet}</Text></Text>
+      <Box marginTop={1}>
+        <Text dimColor>Total </Text><Text bold>{total}</Text>
+        <Text dimColor>   Passed </Text><Text color="green" bold>{passed}</Text>
+        <Text dimColor>   Failed </Text><Text color={failed > 0 ? 'red' : 'green'} bold>{failed}</Text>
+        <Text dimColor>   Time </Text><Text bold>{(timeTakenMs / 1000).toFixed(2)}s</Text>
+      </Box>
     </Box>
   );
 }
@@ -534,6 +555,7 @@ export const App = ({
 
   const passed = testResults.filter(r => r.passed).length;
   const failed = testResults.filter(r => !r.passed).length;
+  const recordedCount = logs.filter(log => log.startsWith('[RECORDED]')).length;
   const totalTimeMs = testResults.reduce((sum, r) => sum + r.timeTakenMs, 0);
 
   if (ciMode) {
@@ -547,8 +569,13 @@ export const App = ({
       {/* ── RECORD MODE ── */}
       {mode === 'record' && (
         <Box flexDirection="column">
-          <Text color="yellow" bold>● RECORDING MODE</Text>
-          <Text color="gray">Press 'q' to stop recording.</Text>
+          <ModeBanner
+            icon="●"
+            title="RECORDING"
+            subtitle={recordedCount === 1 ? '1 request captured' : `${recordedCount} requests captured`}
+            hint="Send traffic to your app  ·  press q to stop and save"
+            color="yellow"
+          />
           <Box flexDirection="column" marginTop={1}>
             {logs.map((log, i) => (
               <LogItem key={i} text={log} />
@@ -560,8 +587,13 @@ export const App = ({
       {/* ── TEST MODE ── */}
       {mode === 'test' && (
         <Box flexDirection="column">
-          <Text color="green" bold>▶ TEST MODE</Text>
-          <Text color="gray">Press 'q' to quit.</Text>
+          <ModeBanner
+            icon="▶"
+            title={watchMode ? 'REPLAY · WATCHING' : isRunningTests ? 'REPLAYING' : testResults.length > 0 ? 'REPLAY COMPLETE' : 'REPLAY'}
+            subtitle={testResults.length > 0 ? `${passed} passed · ${failed} failed` : 'recorded traffic against your app'}
+            hint={watchMode ? 'Save a file to re-run  ·  press q to quit' : 'Press q to quit'}
+            color={failed > 0 ? 'red' : 'green'}
+          />
 
           <Box flexDirection="column" marginTop={1}>
             {logs.map((log, i) => (
@@ -600,7 +632,7 @@ export const App = ({
       {/* ── LIST MODE ── */}
       {mode === 'list' && (
         <Box flexDirection="column">
-          <Text color="blue" bold>📋 TEST SETS</Text>
+          <ModeBanner icon="≡" title="TEST SETS" subtitle="recorded suites on disk" hint="Replay the latest with vantage test" color="blue" />
           {testSets.length > 0 ? (
             <Box flexDirection="column" marginTop={1}>
               {testSets.map((s) => (
@@ -622,7 +654,7 @@ export const App = ({
       {/* ── EXPORT MODE (placeholder) ── */}
       {mode === 'export' && (
         <Box flexDirection="column">
-          <Text color="magenta" bold>📤 EXPORT</Text>
+          <ModeBanner icon="↗" title="EXPORT" subtitle="generate Jest or pytest tests" hint="Press q to quit" color="magenta" />
           <Box marginTop={1} flexDirection="column">
             {logs.map((log, i) => (
               <LogItem key={i} text={log} />

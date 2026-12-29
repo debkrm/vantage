@@ -6,6 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- CLI interface polish: clearer record/replay state banners, captured-request
+  count, keyboard hints, and a color-coded replay summary. No behavior change.
+
 ### Fixed
 
 - The CLI banner and recorded fixture metadata now use the installed package
