@@ -22,6 +22,7 @@ import * as diff from 'diff';
 import { startContainers, stopContainers, ContainerState } from '../engine/containers.js';
 import { saveJUnitReport } from '../engine/junitWriter.js';
 import { exitWithError, isListening, startTargetApp, TargetAppError } from '../engine/targetApp.js';
+import { VANTAGE_VERSION } from '../version.js';
 
 const LOGO_LINES = [
   " _    __            __                  ",
@@ -50,7 +51,7 @@ function Header() {
         ))}
       </Box>
       <Box marginTop={1} marginLeft={1}>
-        <Text color="#007FFF" dimColor>version: 1.0.0-dev</Text>
+        <Text color="#007FFF" dimColor>version: {VANTAGE_VERSION}</Text>
       </Box>
     </Box>
   );

@@ -3,6 +3,7 @@ import path from 'path';
 import yaml from 'yaml';
 import { sanitizeTestCase, RedactionConfig } from './redaction.js';
 import { loadConfig } from './config.js';
+import { VANTAGE_VERSION } from '../version.js';
 
 const VANTAGE_DIR = path.join(process.cwd(), '.vantage');
 
@@ -168,7 +169,7 @@ export function saveTestCase(
     metadata: {
       created_at: new Date().toISOString(),
       app_port: appPort,
-      vantage_version: '1.0.0',
+      vantage_version: VANTAGE_VERSION,
     },
     request: { ...testCase.request, body: requestBody },
     response: { ...testCase.response, body: responseBody },
