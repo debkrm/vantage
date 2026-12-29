@@ -2,8 +2,8 @@
 import React from 'react';
 import { render } from 'ink';
 import { PassThrough } from 'stream';
-import { createRequire } from 'node:module';
 import { App } from './ui/App.js';
+import { PACKAGE_NAME, VANTAGE_VERSION } from './version.js';
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -58,8 +58,7 @@ if (!command || command === '--help' || command === '-h') {
 }
 
 if (command === '--version' || command === '-v') {
-  const { name, version } = createRequire(import.meta.url)('../package.json');
-  console.log(`${name} ${version}`);
+  console.log(`${PACKAGE_NAME} ${VANTAGE_VERSION}`);
   process.exit(0);
 }
 

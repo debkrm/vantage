@@ -6,6 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The CLI banner and recorded fixture metadata now use the installed package
+  version instead of stale hardcoded values.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
