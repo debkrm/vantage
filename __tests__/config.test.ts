@@ -4,6 +4,84 @@ import yaml from 'yaml';
 import { mergeConfig, parseConfig } from '../src/engine/config';
 
 describe('mergeConfig', () => {
+  it('uses the documented defaults for an empty configuration', () => {
+    const config = mergeConfig({});
+
+    expect(config.version).toBe(1);
+    expect(config.app_port).toBe(3000);
+    expect(config.record_port).toBe(6789);
+    expect(config.redaction?.enabled).toBe(true);
+    expect(config.noise?.smart_masking).toBe(true);
+  });
+
+  it('preserves explicitly configured version and ports', () => {
+    const config = mergeConfig({ version: 7, app_port: 8080, record_port: 6790 });
+
+    expect(config.version).toBe(7);
+    expect(config.app_port).toBe(8080);
+    expect(config.record_port).toBe(6790);
+  });
+
+  it('preserves explicit opt-outs and empty arrays', () => {
+    const config = mergeConfig({
+      redaction: { enabled: false, headers: [], body_fields: [], query_params: [], cookies: [] },
+      noise: { headers: [], body_fields: [], smart_masking: false, ignore_paths: [] },
+    });
+
+    expect(config.redaction).toEqual({ enabled: false, headers: [], body_fields: [], query_params: [], cookies: [] });
+    expect(config.noise).toEqual({ headers: [], body_fields: [], smart_masking: false, ignore_paths: [] });
+  });
+
+  it('merges partial noise and redaction settings with the remaining defaults', () => {
+    const config = mergeConfig({
+      noise: { headers: ['X-Trace-Id'], body_fields: ['request_id'], ignore_paths: ['/health'] },
+      redaction: { headers: ['X-Internal-Token'] },
+    });
+
+    expect(config.noise).toEqual({
+      headers: ['X-Trace-Id'],
+      body_fields: ['request_id'],
+      smart_masking: true,
+      ignore_paths: ['/health'],
+    });
+    expect(config.redaction).toEqual({
+      enabled: true,
+      headers: ['X-Internal-Token'],
+      body_fields: undefined,
+      query_params: undefined,
+      cookies: undefined,
+    });
+  });
+
+  it('passes replay secrets, scripts, and containers through unchanged', () => {
+    const replaySecrets = { 'headers.authorization': 'AUTH_TOKEN' };
+    const scripts = { pre_test: 'npm run seed', post_test: 'npm run cleanup' };
+    const containers = [{ type: 'postgresql' as const, image: 'postgres:16', seed: 'seed.sql', env_var: 'DATABASE_URL' }];
+
+    const config = mergeConfig({ replay: { secrets: replaySecrets }, scripts, containers });
+
+    expect(config.replay?.secrets).toEqual(replaySecrets);
+    expect(config.scripts).toEqual(scripts);
+    expect(config.containers).toEqual(containers);
+  });
+
+  it('does not mutate the input configuration', () => {
+    const input: Parameters<typeof mergeConfig>[0] = {
+      version: 2,
+      app_port: 4000,
+      noise: { headers: ['X-Trace-Id'], body_fields: ['request_id'], ignore_paths: [] },
+      redaction: { enabled: false, cookies: [] },
+      replay: { secrets: { 'headers.authorization': 'AUTH_TOKEN' } },
+      scripts: { pre_test: 'npm run seed', post_test: 'npm run cleanup' },
+      containers: [{ type: 'postgresql', env_var: 'DATABASE_URL' }],
+    };
+    const before = JSON.parse(JSON.stringify(input));
+
+    mergeConfig(input);
+
+    expect(input).toEqual(before);
+  });
+
   it('preserves custom noise ignore paths', () => {
     const config = mergeConfig({ noise: { headers: [], body_fields: [], ignore_paths: ['/health', '/assets/'] } });
     expect(config.noise?.ignore_paths).toEqual(['/health', '/assets/']);
