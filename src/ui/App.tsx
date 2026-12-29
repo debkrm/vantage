@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Box, Text } from 'ink';
 import { spawn, execSync, ChildProcess } from 'child_process';
 import { startRecordServer } from '../engine/recordServer.js';
@@ -23,6 +23,7 @@ import { startContainers, stopContainers, ContainerState } from '../engine/conta
 import { saveJUnitReport } from '../engine/junitWriter.js';
 import { exitWithError, isListening, startTargetApp, TargetAppError } from '../engine/targetApp.js';
 import { VANTAGE_VERSION } from '../version.js';
+import { replayBanner, replayOutcomeState, ReplayState } from './replayState.js';
 
 const LOGO_LINES = [
   " _    __            __                  ",
@@ -51,8 +52,27 @@ function Header() {
         ))}
       </Box>
       <Box marginTop={1} marginLeft={1}>
-        <Text color="#007FFF" dimColor>version: {VANTAGE_VERSION}</Text>
+        <Text color="#007FFF" dimColor>v{VANTAGE_VERSION}</Text>
+        <Text dimColor>  ·  record real traffic, replay it as tests</Text>
       </Box>
+    </Box>
+  );
+}
+
+function ModeBanner({ icon, title, subtitle, hint, color }: {
+  icon: string;
+  title: string;
+  subtitle: string;
+  hint: string;
+  color: string;
+}) {
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} marginBottom={1}>
+      <Box>
+        <Text color={color} bold>{icon} {title}</Text>
+        <Text dimColor>  {subtitle}</Text>
+      </Box>
+      <Text dimColor>{hint}</Text>
     </Box>
   );
 }
@@ -147,15 +167,17 @@ function FailureTable({ res }: { res: TestResult }) {
 }
 
 function TestrunSummary({ testSet, total, passed, failed, timeTakenMs }: any) {
+  const allPassed = failed === 0;
+  const color = allPassed ? 'green' : 'red';
   return (
-    <Box flexDirection="column" marginTop={1} marginBottom={1}>
-      <Text dimColor>{` <=========================================>`}</Text>
-      <Text bold>  TESTRUN SUMMARY. For test-set: "{testSet}"</Text>
-      <Text>        Total tests:        {total}</Text>
-      <Text>        Total test passed:  <Text color={passed > 0 ? "green" : "white"}>{passed}</Text></Text>
-      <Text>        Total test failed:  <Text color={failed > 0 ? "red" : "white"}>{failed}</Text></Text>
-      <Text>        Time Taken:         "{(timeTakenMs / 1000).toFixed(2)} s"</Text>
-      <Text dimColor>{` <=========================================>`}</Text>
+    <Box flexDirection="column" alignSelf="flex-start" borderStyle="round" borderColor={color} paddingX={1} marginTop={1} marginBottom={1}>
+      <Text color={color} bold>{allPassed ? '✓ ALL TESTS PASSED' : '✗ TESTS FAILED'}<Text dimColor>  ·  test-set: {testSet}</Text></Text>
+      <Box marginTop={1}>
+        <Text dimColor>Total </Text><Text bold>{total}</Text>
+        <Text dimColor>   Passed </Text><Text color="green" bold>{passed}</Text>
+        <Text dimColor>   Failed </Text><Text color={failed > 0 ? 'red' : 'green'} bold>{failed}</Text>
+        <Text dimColor>   Time </Text><Text bold>{(timeTakenMs / 1000).toFixed(2)}s</Text>
+      </Box>
     </Box>
   );
 }
@@ -223,6 +245,9 @@ export const App = ({
   const [logs, setLogs] = useState<string[]>([]);
   const [testResults, setTestResults] = useState<TestResult[]>([]);
   const [isRunningTests, setIsRunningTests] = useState(false);
+  const [replayState, setReplayState] = useState<ReplayState>('running');
+  const [unableReason, setUnableReason] = useState<string | undefined>(undefined);
+  const runningRef = useRef(false);
   const [testSets, setTestSets] = useState<{ index: number; dir: string; testCount: number }[]>([]);
 
   useEffect(() => {
@@ -298,7 +323,9 @@ export const App = ({
       // The replay cannot begin. With --ci nothing of the log is shown, so the reason goes to the console.
       const cannotReplay = (reason: string) => {
         if (ciMode) exitWithError(new Error(reason));
-        setLogs(prev => [...prev, reason]);
+        setReplayState('unable');
+        setUnableReason(reason);
+        setLogs(prev => [...prev, `[ERROR] ${reason}`]);
       };
 
       const sets = listTestSets();
@@ -345,11 +372,18 @@ export const App = ({
         validateReplaySecrets(cases, config.replay);
       } catch (e: any) {
         if (ciMode) exitWithError(e);
+        setReplayState('unable');
+        setUnableReason(e.message);
         setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
         return;
       }
 
       const runAll = async () => {
+        runningRef.current = true;
+        setIsRunningTests(true);
+        setReplayState('running');
+        setUnableReason(undefined);
+        setTestResults([]);
         let activeContainers: ContainerState[] = [];
         let results: TestResult[] = [];
         let fatal: Error | undefined;
@@ -388,13 +422,20 @@ export const App = ({
             results.push(res);
           }
           setTestResults(results);
+          setReplayState(replayOutcomeState(
+            results.filter(r => r.passed).length,
+            results.filter(r => !r.passed).length,
+          ));
           const reportPath = saveTestReport(targetSet.index, results);
           setLogs(prev => [...prev, `Report saved to: ${path.relative(process.cwd(), reportPath)}`]);
         } catch (e: any) {
+          setReplayState('unable');
+          setUnableReason(e.message);
           // In watch mode the next change of a file may repair the app, so the session goes on.
           if (ciMode || (e instanceof TargetAppError && !watchMode)) fatal = e;
           else setLogs(prev => [...prev, `[ERROR] ${e.message}`]);
         } finally {
+          runningRef.current = false;
           setIsRunningTests(false);
           if (child) killApp(child);
           if (config.scripts?.post_test) {
@@ -441,7 +482,7 @@ export const App = ({
           }
           clearTimeout(debounceTimer);
           debounceTimer = setTimeout(() => {
-            if (isRunningTests) return;
+            if (runningRef.current) return;
             setLogs(prev => [...prev, `\n[WATCH] File changed: ${filename}, restarting...`]);
             runAll();
           }, 500);
@@ -534,6 +575,7 @@ export const App = ({
 
   const passed = testResults.filter(r => r.passed).length;
   const failed = testResults.filter(r => !r.passed).length;
+  const recordedCount = logs.filter(log => log.startsWith('[RECORDED]')).length;
   const totalTimeMs = testResults.reduce((sum, r) => sum + r.timeTakenMs, 0);
 
   if (ciMode) {
@@ -547,8 +589,13 @@ export const App = ({
       {/* ── RECORD MODE ── */}
       {mode === 'record' && (
         <Box flexDirection="column">
-          <Text color="yellow" bold>● RECORDING MODE</Text>
-          <Text color="gray">Press 'q' to stop recording.</Text>
+          <ModeBanner
+            icon="●"
+            title="RECORDING"
+            subtitle={recordedCount === 1 ? '1 request captured' : `${recordedCount} requests captured`}
+            hint="Send traffic to your app  ·  press q to stop and save"
+            color="yellow"
+          />
           <Box flexDirection="column" marginTop={1}>
             {logs.map((log, i) => (
               <LogItem key={i} text={log} />
@@ -560,8 +607,18 @@ export const App = ({
       {/* ── TEST MODE ── */}
       {mode === 'test' && (
         <Box flexDirection="column">
-          <Text color="green" bold>▶ TEST MODE</Text>
-          <Text color="gray">Press 'q' to quit.</Text>
+          {(() => {
+            const banner = replayBanner({ state: replayState, passed, failed, watchMode, unableReason });
+            return (
+              <ModeBanner
+                icon={banner.icon}
+                title={banner.title}
+                subtitle={banner.subtitle}
+                hint={watchMode ? 'Save a file to re-run  ·  press q to quit' : 'Press q to quit'}
+                color={banner.color}
+              />
+            );
+          })()}
 
           <Box flexDirection="column" marginTop={1}>
             {logs.map((log, i) => (
@@ -600,7 +657,7 @@ export const App = ({
       {/* ── LIST MODE ── */}
       {mode === 'list' && (
         <Box flexDirection="column">
-          <Text color="blue" bold>📋 TEST SETS</Text>
+          <ModeBanner icon="≡" title="TEST SETS" subtitle="recorded suites on disk" hint="Replay the latest with vantage test" color="blue" />
           {testSets.length > 0 ? (
             <Box flexDirection="column" marginTop={1}>
               {testSets.map((s) => (
@@ -622,7 +679,7 @@ export const App = ({
       {/* ── EXPORT MODE (placeholder) ── */}
       {mode === 'export' && (
         <Box flexDirection="column">
-          <Text color="magenta" bold>📤 EXPORT</Text>
+          <ModeBanner icon="↗" title="EXPORT" subtitle="generate Jest or pytest tests" hint="Press q to quit" color="magenta" />
           <Box marginTop={1} flexDirection="column">
             {logs.map((log, i) => (
               <LogItem key={i} text={log} />
