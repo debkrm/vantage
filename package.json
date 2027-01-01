@@ -39,7 +39,7 @@
     "@testcontainers/mongodb": "^12.1.0",
     "@testcontainers/postgresql": "^12.1.0",
     "axios": "^1.18.1",
-    "diff": "^9.0.0",
+    "diff": "^10.0.1",
     "express": "^5.2.1",
     "ink": "^8.0.0",
     "react": "^19.2.7",
