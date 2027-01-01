@@ -180,6 +180,7 @@ describe('parseConfig', () => {
     for (const file of ['.vantage', 'examples/fastapi/.vantage']) {
       expect(problems(fs.readFileSync(path.join(root, file, 'vantage.config.yaml'), 'utf8'))).toEqual([]);
     }
+    expect(problems(fs.readFileSync(path.join(root, 'examples/vantage.config.example.yaml'), 'utf8'))).toEqual([]);
     const { noise, redaction, version, app_port, record_port } = mergeConfig({});
     expect(problems(yaml.stringify({ version, app_port, record_port, redaction: { enabled: redaction!.enabled }, noise }))).toEqual([]);
   });

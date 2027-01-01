@@ -1,0 +1,46 @@
+# Copy this file to .vantage/vantage.config.yaml and adjust the values for your app.
+version: 1 # Config format version.
+app_port: 3000 # Port where the app listens during replay.
+record_port: 6789 # Port where the recorder proxy listens.
+
+noise:
+  headers:
+    - Date # Volatile response header ignored during comparisons.
+    - ETag # Cache validator that often changes between requests.
+  body_fields:
+    - created_at # Volatile field ignored in request/response bodies.
+  smart_masking: true # Also mask recognised timestamps, IDs, and similar noise.
+  ignore_paths:
+    - /_next/ # Static framework assets that do not need recording.
+    - .css # Stylesheets are not API traffic.
+    - .js # JavaScript bundles are not API traffic.
+
+redaction:
+  enabled: true # Replace credentials before fixtures are written to disk.
+  headers:
+    - x-custom-auth # Project-specific credential header to redact.
+  body_fields:
+    - otp # Project-specific secret body field to redact.
+  query_params:
+    - session_ref # Project-specific secret query parameter to redact.
+  cookies:
+    - myapp_login # Project-specific session cookie to redact.
+
+replay:
+  secrets:
+    headers.authorization: VANTAGE_AUTH_TOKEN # Environment variable restored only in memory.
+    headers.cookie.session: VANTAGE_SESSION # Another secret restored during replay.
+
+scripts:
+  pre_test: npm run db:push # Prepare the app before replaying requests.
+  post_test: npm run db:cleanup # Clean up after the replay finishes.
+
+containers:
+  - type: postgresql # Start a PostgreSQL test container.
+    image: postgres:16-alpine # Pin the image used by Testcontainers.
+    seed: db/seed.sql # Optional SQL file copied into the container.
+    env_var: DATABASE_URL # Environment variable injected into the app.
+  - type: mongodb # Start a MongoDB test container when the app needs one.
+    image: mongo:7 # Pin the image used by Testcontainers.
+    seed: db/seed.js # Optional JavaScript seed file.
+    env_var: MONGODB_URL # Environment variable injected into the app.

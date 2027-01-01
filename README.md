@@ -124,7 +124,7 @@ Full guides, CLI reference and examples: **https://vantagecli.vercel.app/docs**
 
 ## Configuration
 
-Control redaction, noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`:
+Control redaction, noise masking, containers, and setup scripts in `.vantage/vantage.config.yaml`. See the [complete annotated example](examples/vantage.config.example.yaml) for every supported key:
 
 ```yaml
 noise:
